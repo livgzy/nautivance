@@ -15,7 +15,8 @@
             [x-cloak] { display: none !important; }
             #nprogress .bar { background: #d7a72b !important; }
         </style>
-
+        
+        <link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">
         @vite(['resources/css/app.css', 'resources/js/app.js'])
         @livewireStyles
     </head>
@@ -41,12 +42,13 @@
                 </a>
                 <nav class="flex-1 py-4">
                     <a
-                        href="{{ '#' }}"
+                        href="{{ route('admin.dashboard') }}"
                         wire:navigate
                         @click="sidebarOpen = false"
                         @if(request()->routeIs('admin.dashboard')) aria-current="page" @endif
                         class="flex border-l-4 px-6 py-3 text-sm font-semibold transition {{ request()->routeIs('admin.dashboard') ? 'border-[#d7a72b] bg-white/10 text-white' : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white' }}"
                     >
+                        <x-lucide-house class="size-5 mr-2" stroke-width="2" />
                         Dashboard
                     </a>
                     <a
@@ -56,6 +58,7 @@
                         @if(request()->routeIs('admin.articles.*')) aria-current="page" @endif
                         class="flex border-l-4 px-6 py-3 text-sm font-semibold transition {{ request()->routeIs('admin.articles.*') ? 'border-[#d7a72b] bg-white/10 text-white' : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white' }}"
                     >
+                        <x-lucide-newspaper class="size-5 mr-2" stroke-width="2" />
                         Artikel
                     </a>
                     <a
@@ -65,6 +68,7 @@
                         @if(request()->routeIs('admin.categories.*')) aria-current="page" @endif
                         class="flex border-l-4 px-6 py-3 text-sm font-semibold transition {{ request()->routeIs('admin.categories.*') ? 'border-[#d7a72b] bg-white/10 text-white' : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white' }}"
                     >
+                        <x-lucide-list class="size-5 mr-2" stroke-width="2" />
                         Kategori
                     </a>
                     <a
@@ -74,7 +78,18 @@
                         @if(request()->routeIs('admin.subscribers.*')) aria-current="page" @endif
                         class="flex border-l-4 px-6 py-3 text-sm font-semibold transition {{ request()->routeIs('admin.subscribers.*') ? 'border-[#d7a72b] bg-white/10 text-white' : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white' }}"
                     >
+                        <x-lucide-bell-ring class="size-5 mr-2" stroke-width="2" />
                         Subscriber
+                    </a>
+                    <a
+                        href="{{ route('admin.featured.index') }}"
+                        wire:navigate
+                        @click="sidebarOpen = false"
+                        @if(request()->routeIs('admin.featured.*')) aria-current="page" @endif
+                        class="flex border-l-4 px-6 py-3 text-sm font-semibold transition {{ request()->routeIs('admin.featured.*') ? 'border-[#d7a72b] bg-white/10 text-white' : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white' }}"
+                    >
+                        <x-lucide-star-plus class="size-5 mr-2" stroke-width="2" />
+                        Featured News
                     </a>
                 </nav>
                 <div class="border-t border-white/10 p-4 text-sm">
@@ -195,5 +210,6 @@
             <span x-text="message"></span>
         </div>
         @livewireScripts
+        <script src="https://cdn.quilljs.com/1.3.6/quill.js"></script>
     </body>
 </html>

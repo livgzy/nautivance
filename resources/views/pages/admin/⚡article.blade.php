@@ -19,6 +19,9 @@ new #[Layout('layouts::admin')] class extends Component
     private const STATUSES = ['draft', 'published', 'archived'];
     private const SORTABLE = ['title', 'status', 'published_at', 'created_at'];
 
+    // Pilihan dropdown "Status": tiga status asli + "featured" (filter artikel unggulan).
+    private const STATUS_FILTERS = ['draft', 'published', 'archived', 'featured'];
+
     #[Url(as: 'q')]
     public string $query = '';
 
@@ -80,18 +83,41 @@ new #[Layout('layouts::admin')] class extends Component
         $this->resetPage();
     }
 
+    // Dipakai <select> urutan di tampilan HP. Format "kolom:arah", divalidasi whitelist.
+    public function setSort(string $value): void
+    {
+        [$field, $direction] = array_pad(explode(':', $value, 2), 2, '');
+
+        if (! in_array($field, self::SORTABLE, true) || ! in_array($direction, ['asc', 'desc'], true)) {
+            return;
+        }
+
+        $this->sortField = $field;
+        $this->sortDirection = $direction;
+        $this->resetPage();
+    }
+
     public function setStatus(int $id, string $status): void
     {
         $this->authorizeAdmin();
 
-        // Whitelist: nilai status dari browser tidak dipercaya begitu saja.
         abort_unless(in_array($status, self::STATUSES, true), 422);
 
         $article = Article::findOrFail($id);
         $article->status = $status;
 
-        if ($status === 'published' && ! $article->published_at) {
+        if($status === 'draft' && $article->status === 'published') {
+            return;
+        }
+
+        if ($status === 'published' && !$article->published_at) {
             $article->published_at = now();
+        }
+
+        // Hanya artikel terbit yang boleh jadi unggulan.
+        if ($status !== 'published' && $article->is_featured) {
+            $article->is_featured = false;
+            $article->featured_order = 0;
         }
 
         $article->save();
@@ -104,6 +130,33 @@ new #[Layout('layouts::admin')] class extends Component
         ]);
 
         $this->dispatch('notify', message: 'Status artikel diperbarui.', type: 'success');
+    }
+
+    // Menambah / mencabut penanda unggulan dari menu Aksi.
+    public function toggleFeatured(int $id): void
+    {
+        $this->authorizeAdmin();
+
+        $article = Article::select(['id', 'status', 'is_featured', 'featured_order'])->findOrFail($id);
+
+        if ($article->is_featured) {
+            $article->update(['is_featured' => false, 'featured_order' => 0]);
+            $this->dispatch('notify', message: 'Dihapus dari unggulan.', type: 'success');
+
+            return;
+        }
+
+        if ($article->status !== 'published') {
+            $this->dispatch('notify', message: 'Hanya artikel yang sudah terbit yang bisa jadi unggulan.', type: 'error');
+
+            return;
+        }
+
+        $article->update(['is_featured' => true, 'featured_order' => (int) Article::where('is_featured', true)->max('featured_order') + 1]);
+
+        Log::info('Admin mengunggulkan artikel', ['admin_id' => auth()->id(), 'article_id' => $id, 'ip' => request()->ip()]);
+
+        $this->dispatch('notify', message: 'Artikel dijadikan unggulan.', type: 'success');
     }
 
     public function confirmDelete(int $id): void
@@ -180,6 +233,9 @@ new #[Layout('layouts::admin')] class extends Component
             return;
         }
 
+        // Path bisa tersimpan sebagai "/storage/thumbnails/x.jpg"; disk 'public' butuh "thumbnails/x.jpg".
+        $path = preg_replace('#^/?storage/#', '', ltrim($path, '/'));
+
         Storage::disk('public')->delete($path);
     }
 
@@ -198,17 +254,22 @@ new #[Layout('layouts::admin')] class extends Component
             return null;
         }
 
+        // Upload dari form disimpan sebagai "/storage/..." (sudah berupa URL lokal).
+        if (str_starts_with($path, '/')) {
+            return $path;
+        }
+
         return Storage::disk('public')->url($path);
     }
 
     public function with(): array
     {
         $term = Str::limit(trim($this->query), 100, '');
-        $status = in_array($this->status, self::STATUSES, true) ? $this->status : '';
+        $status = in_array($this->status, self::STATUS_FILTERS, true) ? $this->status : '';
 
         $query = Article::query()
             // Kolom `content` (longText) sengaja tidak diambil, daftar tidak membutuhkannya.
-            ->select(['id', 'category_id', 'user_id', 'title', 'slug', 'thumbnail', 'status', 'published_at', 'created_at'])
+            ->select(['id', 'category_id', 'user_id', 'title', 'slug', 'thumbnail', 'status', 'is_featured', 'published_at', 'created_at'])
             ->with(['category:id,name,slug', 'author:id,name'])
             ->when($term !== '', function ($q) use ($term) {
                 // Karakter wildcard LIKE (% dan _) di-escape supaya dicari apa adanya.
@@ -219,7 +280,9 @@ new #[Layout('layouts::admin')] class extends Component
                     ->orWhere('slug', 'like', $like)
                     ->orWhere('excerpt', 'like', $like));
             })
-            ->when($status !== '', fn ($q) => $q->where('status', $status))
+            // "featured" bukan kolom status, melainkan penanda is_featured.
+            ->when($status === 'featured', fn ($q) => $q->where('is_featured', true))
+            ->when($status !== '' && $status !== 'featured', fn ($q) => $q->where('status', $status))
             ->when($this->categorySlug !== '', fn ($q) => $q->whereHas(
                 'category',
                 fn ($q) => $q->where('slug', $this->categorySlug)
@@ -261,7 +324,33 @@ new #[Layout('layouts::admin')] class extends Component
 };
 ?>
 
-<div>
+<div
+    x-data="{
+        menu: { open: false, top: -9999, left: 0, a: null },
+        openMenu(e, a) {
+            if (this.menu.open && this.menu.a && this.menu.a.id === a.id) return this.menu.open = false;
+
+            const r = e.currentTarget.getBoundingClientRect();
+            this.menu.a = a;
+            this.menu.left = Math.max(8, Math.min(r.right - 192, window.innerWidth - 192 - 8));
+            this.menu.top = -9999;
+            this.menu.open = true;
+
+            this.$nextTick(() => {
+                const mh = this.$refs.menu.offsetHeight;
+                const below = window.innerHeight - r.bottom - 8;
+                const above = r.top - 8;
+
+                if (mh <= below) this.menu.top = r.bottom + 4;
+                else if (mh <= above) this.menu.top = r.top - mh - 4;
+                else this.menu.top = Math.max(8, window.innerHeight - mh - 8);
+            });
+        }
+    }"
+    @keydown.escape.window="menu.open = false"
+    @scroll.window="menu.open = false"
+    @resize.window="menu.open = false"
+>
     {{-- Header + tombol tambah --}}
     <div class="mb-6 flex flex-wrap items-center justify-between gap-3">
         <p class="text-sm text-slate-500">Kelola semua artikel Nautivance: edit, terbitkan, atau hapus.</p>
@@ -301,6 +390,7 @@ new #[Layout('layouts::admin')] class extends Component
             <option value="published">Published</option>
             <option value="draft">Draft</option>
             <option value="archived">Archived</option>
+            <option value="featured">★ Unggulan</option>
         </select>
 
         <select wire:model="categorySlug" class="rounded-lg border border-slate-200 bg-white px-4 py-2.5 text-sm focus:border-[#d7a72b] focus:outline-none focus:ring focus:ring-[#d7a72b]/40">
@@ -327,7 +417,8 @@ new #[Layout('layouts::admin')] class extends Component
         wire:target="search,resetFilters,sortBy,gotoPage,nextPage,previousPage,setStatus,delete"
         class="overflow-hidden rounded-xl border border-slate-200 bg-white transition-opacity"
     >
-        <div class="overflow-x-auto">
+        {{-- Desktop / tablet: tabel --}}
+        <div class="hidden overflow-x-auto md:block">
             <table class="w-full min-w-[820px] text-left text-sm">
                 <thead class="border-b border-slate-200 bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
                     <tr>
@@ -338,12 +429,7 @@ new #[Layout('layouts::admin')] class extends Component
                             </button>
                         </th>
                         <th scope="col" class="px-4 py-3 font-semibold">Kategori</th>
-                        <th scope="col" aria-sort="{{ $sortField === 'status' ? ($sortDirection === 'asc' ? 'ascending' : 'descending') : 'none' }}" class="px-4 py-3">
-                            <button type="button" wire:click="sortBy('status')" class="inline-flex items-center gap-1 font-semibold uppercase hover:text-[#1474bd]">
-                                Status
-                                @if($sortField === 'status')<span aria-hidden="true">{{ $sortDirection === 'asc' ? '▲' : '▼' }}</span>@endif
-                            </button>
-                        </th>
+                        <th scope="col" class="px-4 py-3 font-semibold">Status</th>
                         <th scope="col" aria-sort="{{ $sortField === 'published_at' ? ($sortDirection === 'asc' ? 'ascending' : 'descending') : 'none' }}" class="px-4 py-3">
                             <button type="button" wire:click="sortBy('published_at')" class="inline-flex items-center gap-1 font-semibold uppercase hover:text-[#1474bd]">
                                 Terbit
@@ -363,10 +449,18 @@ new #[Layout('layouts::admin')] class extends Component
                                 'draft' => 'bg-amber-100 text-amber-700',
                                 default => 'bg-slate-200 text-slate-600',
                             };
+                            $act = [
+                                'id' => $article->id,
+                                'status' => $article->status,
+                                'featured' => (bool) $article->is_featured,
+                                'view' => ($article->status === 'published' && Route::has('article.show')) ? route('article.show', $article->slug) : null,
+                                'show' => Route::has('admin.articles.show') ? route('admin.articles.show', $article) : null,
+                            ];
                         @endphp
                         <tr wire:key="article-{{ $article->id }}" class="align-middle hover:bg-slate-50">
                             <td class="px-4 py-3">
                                 <div class="flex items-center gap-3">
+                                    <a href="{{ $article->slug }}"><x-lucide-external-link class="size-4" stroke-width="1"/> </a>
                                     @if($article->thumb_url)
                                         <img src="{{ $article->thumb_url }}" alt="" loading="lazy" referrerpolicy="no-referrer"
                                              class="h-12 w-16 flex-shrink-0 rounded object-cover">
@@ -374,7 +468,9 @@ new #[Layout('layouts::admin')] class extends Component
                                         <div class="h-12 w-16 flex-shrink-0 rounded bg-gradient-to-br from-[#0a3768] to-[#1474bd]"></div>
                                     @endif
                                     <div class="min-w-0">
-                                        <div class="line-clamp-2 font-semibold text-[#10243a]">{{ $article->title }}</div>
+                                        <div class="line-clamp-2 font-semibold text-[#10243a]">
+                                            @if($article->is_featured)<span class="mr-1 text-[#d7a72b]" title="Artikel unggulan" aria-label="Artikel unggulan">★</span>@endif{{ $article->title }}
+                                        </div>
                                         <div class="truncate text-xs text-slate-400">/{{ $article->slug }}</div>
                                     </div>
                                 </div>
@@ -385,22 +481,13 @@ new #[Layout('layouts::admin')] class extends Component
                             </td>
                             <td class="whitespace-nowrap px-4 py-3 text-slate-600">{{ $article->published_at?->format('d M Y') ?? '—' }}</td>
                             <td class="px-4 py-3 text-slate-600">{{ $article->author?->name ?? '—' }}</td>
-                            <td class="px-4 py-3">
-                                <div class="flex flex-wrap items-center justify-end gap-x-3 gap-y-1 text-xs font-semibold">
-                                    <a href="{{ '#' }}" wire:navigate class="text-[#1474bd] hover:underline">Edit</a>
-
-                                    @if($article->status === 'published' && Route::has('article.show'))
-                                        <a href="{{ route('article.show', $article->slug) }}" target="_blank" rel="noopener noreferrer" class="text-slate-600 hover:underline">Lihat</a>
-                                    @endif
-
-                                    @if($article->status === 'published')
-                                        <button type="button" wire:click="setStatus({{ $article->id }}, 'draft')" class="text-amber-600 hover:underline">Jadikan Draft</button>
-                                    @else
-                                        <button type="button" wire:click="setStatus({{ $article->id }}, 'published')" class="text-emerald-600 hover:underline">Terbitkan</button>
-                                    @endif
-
-                                    <button type="button" wire:click="confirmDelete({{ $article->id }})" class="text-red-600 hover:underline">Hapus</button>
-                                </div>
+                            <td class="px-4 py-3 text-right">
+                                <button type="button" data-menu-btn @click="openMenu($event, @js($act))"
+                                    :aria-expanded="menu.open && menu.a && menu.a.id === {{ $article->id }}" aria-haspopup="menu" aria-label="Aksi untuk {{ $article->title }}"
+                                    class="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#10243a] transition hover:bg-slate-50 focus:outline-none focus:ring focus:ring-[#d7a72b]/40">
+                                    Aksi
+                                    <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
+                                </button>
                             </td>
                         </tr>
                     @empty
@@ -417,10 +504,123 @@ new #[Layout('layouts::admin')] class extends Component
                 </tbody>
             </table>
         </div>
+
+        {{-- HP: daftar kartu --}}
+        <div class="md:hidden">
+            <div class="border-b border-slate-200 bg-slate-50 px-4 py-3">
+                <label for="mobile-sort" class="sr-only">Urutkan</label>
+                <select id="mobile-sort" wire:change="setSort($event.target.value)"
+                    class="w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm focus:border-[#d7a72b] focus:outline-none focus:ring focus:ring-[#d7a72b]/40">
+                    @foreach([
+                        'created_at:desc' => 'Terbaru dibuat',
+                        'created_at:asc' => 'Terlama dibuat',
+                        'published_at:desc' => 'Terbit terbaru',
+                        'title:asc' => 'Judul A–Z',
+                        'title:desc' => 'Judul Z–A',
+                    ] as $value => $text)
+                        <option value="{{ $value }}" @selected($sortField . ':' . $sortDirection === $value)>{{ $text }}</option>
+                    @endforeach
+                </select>
+            </div>
+
+            <div class="divide-y divide-slate-100">
+                @forelse($articles as $article)
+                    @php
+                        $badge = match ($article->status) {
+                            'published' => 'bg-emerald-100 text-emerald-700',
+                            'draft' => 'bg-amber-100 text-amber-700',
+                            default => 'bg-slate-200 text-slate-600',
+                        };
+                            $act = [
+                                'id' => $article->id,
+                                'status' => $article->status,
+                                'featured' => (bool) $article->is_featured,
+                                'view' => ($article->status === 'published' && Route::has('article.show')) ? route('article.show', $article->slug) : null,
+                                'show' => Route::has('admin.articles.show') ? route('admin.articles.show', $article) : null,
+                            ];
+                    @endphp
+                    <article wire:key="card-{{ $article->id }}" class="flex gap-3 p-4">
+                        @if($article->thumb_url)
+                            <img src="{{ $article->thumb_url }}" alt="" loading="lazy" referrerpolicy="no-referrer"
+                                 class="h-16 w-20 flex-shrink-0 rounded object-cover">
+                        @else
+                            <div class="h-16 w-20 flex-shrink-0 rounded bg-gradient-to-br from-[#0a3768] to-[#1474bd]"></div>
+                        @endif
+
+                        <div class="min-w-0 flex-1">
+                            <div class="flex items-start justify-between gap-2">
+                                <h3 class="line-clamp-2 text-sm font-semibold text-[#10243a]">
+                                    @if($article->is_featured)<span class="mr-1 text-[#d7a72b]" title="Artikel unggulan" aria-label="Artikel unggulan">★</span>@endif{{ $article->title }}
+                                </h3>
+                                <button type="button" data-menu-btn @click="openMenu($event, @js($act))"
+                                    :aria-expanded="menu.open && menu.a && menu.a.id === {{ $article->id }}" aria-haspopup="menu" aria-label="Aksi untuk {{ $article->title }}"
+                                    class="flex-shrink-0 inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-semibold text-[#10243a] transition hover:bg-slate-50 focus:outline-none focus:ring focus:ring-[#d7a72b]/40">
+                                    Aksi
+                                    <svg class="size-4" viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><path fill-rule="evenodd" d="M5.23 7.21a.75.75 0 011.06.02L10 11.17l3.71-3.94a.75.75 0 111.08 1.04l-4.25 4.5a.75.75 0 01-1.08 0l-4.25-4.5a.75.75 0 01.02-1.06z" clip-rule="evenodd"/></svg>
+                                </button>
+                            </div>
+
+                            <p class="mt-1 truncate text-xs text-slate-500">
+                                {{ $article->category?->name ?? '—' }} · {{ $article->author?->name ?? '—' }}
+                            </p>
+
+                            <div class="mt-2 flex items-center gap-2 text-xs">
+                                <span class="rounded-full px-2.5 py-1 font-semibold {{ $badge }}">{{ Str::ucfirst($article->status) }}</span>
+                                <span class="text-slate-400">{{ $article->published_at?->format('d M Y') ?? 'Belum terbit' }}</span>
+                            </div>
+                        </div>
+                    </article>
+                @empty
+                    <p class="px-4 py-12 text-center text-sm text-slate-400">
+                        @if($query !== '' || $status !== '' || $categorySlug !== '')
+                            Tidak ada artikel yang cocok dengan filter.
+                        @else
+                            Belum ada artikel.
+                        @endif
+                    </p>
+                @endforelse
+            </div>
+        </div>
     </div>
 
     <div class="mt-6">
         {{ $articles->links(data: ['scrollTo' => false]) }}
+    </div>
+
+    {{--
+        Menu Aksi: SATU untuk seluruh halaman, dipakai bersama tabel (desktop) dan kartu (HP).
+        position:fixed supaya tidak terpotong overflow tabel; tinggi diukur setelah tampil.
+    --}}
+    <div x-cloak x-show="menu.open" x-ref="menu" x-transition.opacity.duration.100ms
+        @click.outside="if (! $event.target.closest('[data-menu-btn]')) menu.open = false"
+        @click="menu.open = false"
+        role="menu"
+        :style="`top:${menu.top}px;left:${menu.left}px`"
+        class="fixed z-40 w-48 rounded-lg border border-slate-200 bg-white py-1 text-left text-sm font-semibold shadow-lg">
+        <template x-if="menu.a">
+            <div>
+                <a x-show="menu.a.view" :href="menu.a.view" target="_blank" rel="noopener noreferrer" role="menuitem"
+                    class="block px-4 py-2 text-slate-700 hover:bg-slate-50">Lihat</a>
+                <a :href="menu.a.show" wire:navigate role="menuitem"
+                    class="block px-4 py-2 text-blue-500 hover:bg-slate-50">Show</a>
+                <a href="{{ '#' }}" wire:navigate role="menuitem"
+                    class="block px-4 py-2 text-[#1474bd] hover:bg-slate-50">Edit</a>
+
+                <button type="button" role="menuitem" x-show="menu.a.status === 'published'" @click="$wire.setStatus(menu.a.id, 'archived')"
+                    class="block w-full px-4 py-2 text-left text-amber-600 hover:bg-slate-50">Arsipkan</button>
+                <button type="button" role="menuitem" x-show="menu.a.status !== 'published'" @click="$wire.setStatus(menu.a.id, 'published')"
+                    class="block w-full px-4 py-2 text-left text-emerald-600 hover:bg-slate-50">Terbitkan</button>
+
+                <button type="button" role="menuitem" x-show="menu.a.status === 'published'" @click="$wire.toggleFeatured(menu.a.id)"
+                    x-text="menu.a.featured ? '★ Hapus dari unggulan' : '☆ Jadikan unggulan'"
+                    class="block w-full px-4 py-2 text-left text-[#8a6a0f] hover:bg-slate-50"></button>
+
+                <div class="my-1 border-t border-slate-100"></div>
+
+                <button type="button" role="menuitem" @click="$wire.confirmDelete(menu.a.id)"
+                    class="block w-full px-4 py-2 text-left text-red-600 hover:bg-red-50">Hapus</button>
+            </div>
+        </template>
     </div>
 
     {{-- Modal konfirmasi hapus --}}

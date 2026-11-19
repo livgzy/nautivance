@@ -16,6 +16,8 @@ return new class extends Migration
             $table->string('name');
             $table->string('slug')->unique();
             $table->text('description');
+            $table->boolean('is_featured')->default(false);
+            $table->smallInteger('featured_order')->default(0);
             $table->timestamps();
         });
     }

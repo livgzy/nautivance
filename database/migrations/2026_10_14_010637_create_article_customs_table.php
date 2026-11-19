@@ -14,7 +14,6 @@ return new class extends Migration
         Schema::create('article_customs', function (Blueprint $table) {
             $table->foreignId('article_id')->primary()->constrained()->cascadeOnDelete();
             $table->string('name');
-            $table->string('slug')->unique();
             $table->json('custom_fields')->nullable();
             $table->timestamps();
         });

@@ -7,7 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 class ArticleCustom extends Model
 {
     protected $fillable = [
-        'article_id', 'name', 'slug', 'custom_fields',
+        'article_id', 'name', 'custom_fields',
     ];
 
     protected $casts = [

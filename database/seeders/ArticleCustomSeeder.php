@@ -43,7 +43,6 @@ class ArticleCustomSeeder extends Seeder
                 'slug' => 'webinar-persiapan-sign-on-pertama',
                 'title' => 'Webinar: Persiapan Sign On Pertama untuk Kadet',
                 'excerpt' => 'Webinar gratis tentang dokumen, mental, dan perlengkapan yang perlu disiapkan sebelum naik kapal pertama kali.',
-                'custom_slug' => 'webinar-sign-on-pertama',
                 'custom_fields' => [
                     'platform' => 'Zoom',
                     'schedule' => now()->addWeeks(2)->setTime(19, 0)->toDateTimeString(),
@@ -58,7 +57,6 @@ class ArticleCustomSeeder extends Seeder
                 'slug' => 'job-fair-maritim-jakarta-2026',
                 'title' => 'Job Fair Maritim Jakarta 2026',
                 'excerpt' => 'Pameran lowongan kerja maritim dengan puluhan perusahaan pelayaran, sesi CV clinic, dan wawancara langsung di tempat.',
-                'custom_slug' => 'event-job-fair-maritim-2026',
                 'custom_fields' => [
                     'venue' => 'Jakarta Convention Center',
                     'city' => 'Jakarta',
@@ -74,7 +72,6 @@ class ArticleCustomSeeder extends Seeder
                 'slug' => 'podcast-cerita-kapten-34-tahun-di-laut',
                 'title' => 'Podcast: Cerita Kapten, 34 Tahun Berlayar di Laut',
                 'excerpt' => 'Obrolan santai bersama kapten senior tentang suka duka karier pelayaran, keluarga, dan pesan untuk generasi muda.',
-                'custom_slug' => 'podcast-episode-12-cerita-kapten',
                 'custom_fields' => [
                     'episode' => 12,
                     'host' => 'Tim Nautivance',
@@ -108,7 +105,6 @@ class ArticleCustomSeeder extends Seeder
                 ['article_id' => $article->id],
                 [
                     'name' => $category->name,
-                    'slug' => $item['custom_slug'],
                     'custom_fields' => $item['custom_fields'],
                 ]
             );

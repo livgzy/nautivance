@@ -7,9 +7,17 @@ use Illuminate\Database\Eloquent\Model;
 class Article extends Model
 {
     protected $fillable = [
-        'category_id', 'user_id', 'title', 'slug',
-        'excerpt', 'content', 'thumbnail', //'article_type_id' ,'custom_fields', 
-        'status', 'published_at',
+        'category_id', 
+        'user_id', 
+        'title', 
+        'slug',
+        'excerpt', 
+        'content', 
+        'thumbnail',
+        'status', 
+        'published_at', 
+        'is_featured', 
+        'featured_order'
     ];
 
     protected $casts = [
@@ -55,6 +63,11 @@ class Article extends Model
     {
         return $this->hasOne(ArticleCustom::class);
     }
+
+    // public function trendingTopics() 
+    // { 
+    //     return $this->belongsToMany(TrendingTopic::class, 'article_trending_topic')->withPivot('sort_order'); 
+    // }
 
     public function detail(): ?Model
     {

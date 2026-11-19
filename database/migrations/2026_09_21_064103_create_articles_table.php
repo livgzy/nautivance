@@ -15,8 +15,6 @@ return new class extends Migration
             $table->id();
             $table->foreignId('category_id')->constrained()->cascadeOnDelete()->index();
             $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
-            // $table->foreignId('article_type_id')->nullable()->constrained()->nullOnDelete();
-            // $table->json('custom_fields')->nullable();
             $table->string('title');
             $table->string('slug')->unique();
             $table->string('excerpt', 300);
@@ -24,6 +22,8 @@ return new class extends Migration
             $table->longText('content');
             $table->timestamp('published_at')->nullable();
             $table->string('thumbnail')->nullable();
+            $table->boolean('is_featured')->default(false)->index();
+            $table->smallInteger('featured_order')->default(0);
             $table->timestamps();
         });
     }

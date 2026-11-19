@@ -134,7 +134,7 @@ new #[Title('Tentang Kami - Nautivance')] class extends Component
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
                     @foreach($this->categories as $category)
-                        <a href="{{ route('articles', $category['slug']) }}" wire:navigate wire:key="about-cat-{{ $category['id'] }}"
+                        <a href="{{ route('category.show', $category['slug']) }}" wire:navigate wire:key="about-cat-{{ $category['id'] }}"
                             class="block rounded-2xl border border-slate-200 bg-white p-6 transition hover:-translate-y-1 hover:shadow-lg">
                             <h3 class="font-serif text-lg font-bold text-[#10243a]">{{ $category['name'] }}</h3>
                             <p class="mt-2 text-sm text-slate-500">{{ $category['description'] }}</p>

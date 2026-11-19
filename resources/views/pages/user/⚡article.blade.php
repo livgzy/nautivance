@@ -111,7 +111,7 @@ new class extends Component
         <div class="max-w-3xl mx-auto px-4 sm:px-6 text-sm text-slate-500">
             <a href="{{ route('home') }}" class="text-blue-600 hover:underline">Home</a>
             <span class="mx-1">&rsaquo;</span>
-            <a href="{{ route('articles', $article->category->slug) }}" class="text-blue-600 hover:underline">{{ $article->category->name }}</a>
+            <a href="{{ route('category.show', $article->category->slug) }}" class="text-blue-600 hover:underline">{{ $article->category->name }}</a>
         </div>
     </div>
 

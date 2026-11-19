@@ -14,7 +14,7 @@ use Livewire\Attributes\Title;
 use Livewire\Component;
 use Livewire\WithPagination;
 
-new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Kategori')] class extends Component
+new #[Layout('layouts::admin')] #[Title('Kategori')] class extends Component
 {
     use WithPagination;
 
@@ -31,6 +31,7 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Kategori')] 
     public string $slug = '';
     public string $description = '';
     public bool $slugTouched = false;
+    public bool $featured = false;
 
     // Dicek di SETIAP request Livewire (render pertama maupun update/aksi),
     // bukan cuma saat halaman dibuka.
@@ -89,6 +90,7 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Kategori')] 
         $this->name = $category->name;
         $this->slug = $category->slug;
         $this->description = $category->description;
+        $this->featured = (bool) $category->is_featured;
         $this->slugTouched = true;
         $this->showForm = true;
     }
@@ -114,6 +116,7 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Kategori')] 
             'name' => ['required', 'string', 'max:100', Rule::unique('categories', 'name')->ignore($editing?->id)],
             'slug' => ['required', 'string', 'max:100', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', Rule::unique('categories', 'slug')->ignore($editing?->id)],
             'description' => ['required', 'string', 'max:500'],
+            'featured' => ['boolean'],
         ], [
             'name.required' => 'Nama kategori wajib diisi.',
             'name.unique' => 'Nama kategori sudah dipakai.',
@@ -123,6 +126,8 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Kategori')] 
             'description.required' => 'Deskripsi wajib diisi.',
             'description.max' => 'Deskripsi maksimal 500 karakter.',
         ]);
+
+        $wasFeatured = (bool) $editing?->is_featured;
 
         $data = [
             'name' => $this->name,
@@ -145,6 +150,11 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Kategori')] 
             return;
         }
 
+        $editing->forceFill([
+            'is_featured' => $this->featured,
+            'featured_order' => $this->featured ? ($wasFeatured ? $editing->featured_order : (int) Category::where('is_featured', true)->max('featured_order') + 1) : 0,
+        ])->save();
+
         Log::info("admin.category.{$action}", [
             'admin_id' => auth()->id(),
             'category_id' => $editing->id,
@@ -154,6 +164,26 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Kategori')] 
 
         $this->dispatch('notify', message: $action === 'created' ? 'Kategori ditambahkan.' : 'Kategori diperbarui.', type: 'success');
         $this->resetForm();
+    }
+
+    // Tombol bintang di daftar: tambah / cabut penanda unggulan.
+    public function toggleFeatured(int $id): void
+    {
+        if (! $this->allowMutation()) {
+            return;
+        }
+
+        $category = Category::findOrFail($id);
+
+        if ($category->is_featured) {
+            $category->forceFill(['is_featured' => false, 'featured_order' => 0])->save();
+            $this->dispatch('notify', message: 'Dihapus dari unggulan.', type: 'success');
+
+            return;
+        }
+
+        $category->forceFill(['is_featured' => true, 'featured_order' => (int) Category::where('is_featured', true)->max('featured_order') + 1])->save();
+        $this->dispatch('notify', message: 'Kategori dijadikan unggulan.', type: 'success');
     }
 
     public function delete(int $id): void
@@ -190,7 +220,7 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Kategori')] 
 
     private function resetForm(): void
     {
-        $this->reset('showForm', 'editingId', 'name', 'slug', 'description', 'slugTouched');
+        $this->reset('showForm', 'editingId', 'name', 'slug', 'description', 'slugTouched', 'featured');
         $this->resetValidation();
     }
 
@@ -231,15 +261,15 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Kategori')] 
             wire:model.live.debounce.400ms="search"
             placeholder="Cari nama atau slug..."
             aria-label="Cari kategori"
-            class="w-full sm:max-w-xs px-4 py-2.5 border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring focus:ring-[#d7a72b]/40 focus:border-[#d7a72b]"
+            class="w-full sm:max-w-xs px-4 py-2.5 border border-slate-200 rounded-lg bg-white text-base sm:text-sm focus:outline-none focus:ring focus:ring-[#d7a72b]/40 focus:border-[#d7a72b]"
         >
-        <button type="button" wire:click="create" class="cursor-pointer rounded-lg bg-[#0a3768] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#06254a] transition">
+        <button type="button" wire:click="create" class="cursor-pointer rounded-lg bg-[#0a3768] px-5 py-2.5 text-center text-sm font-semibold text-white hover:bg-[#06254a] transition">
             + Tambah Kategori
         </button>
     </div>
 
     @if($showForm)
-        <form wire:submit="save" wire:keydown.escape="cancel" class="rounded-2xl border border-slate-200 bg-white p-6 space-y-5" novalidate>
+        <form wire:submit="save" wire:keydown.escape="cancel" x-init="$el.scrollIntoView({ behavior: 'smooth', block: 'start' })" class="scroll-mt-4 rounded-2xl border border-slate-200 bg-white p-4 sm:p-6 space-y-5" novalidate>
             <h2 class="font-serif text-xl font-bold text-[#10243a]">{{ $editingId ? 'Edit Kategori' : 'Kategori Baru' }}</h2>
 
             <div class="grid gap-5 sm:grid-cols-2">
@@ -265,53 +295,99 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Kategori')] 
                 @error('description') <p role="alert" class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
             </div>
 
-            <div class="flex items-center gap-3">
+            <div>
+                <label class="flex cursor-pointer items-start gap-2 text-sm">
+                    <input type="checkbox" wire:model="featured" class="mt-0.5 size-4 rounded border-slate-300 text-[#0a3768] focus:ring-[#d7a72b]">
+                    <span>
+                        <span class="font-semibold text-[#33465c]">Tampilkan sebagai kategori unggulan</span>
+                        <span class="block text-xs text-slate-500">Muncul di home page.</span>
+                    </span>
+                </label>
+            </div>
+
+            <div class="flex flex-col-reverse gap-2 sm:flex-row sm:items-center sm:gap-3">
                 <button type="submit" wire:loading.attr="disabled" wire:target="save"
-                    class="rounded-lg bg-[#d7a72b] px-5 py-2.5 text-sm font-extrabold text-[#10243a] hover:brightness-95 transition disabled:opacity-60">
+                    class="w-full rounded-lg bg-[#d7a72b] px-5 py-2.5 text-sm font-extrabold sm:w-auto text-[#10243a] hover:brightness-95 transition disabled:opacity-60">
                     <span wire:loading.remove wire:target="save">Simpan</span>
                     <span wire:loading wire:target="save">Menyimpan...</span>
                 </button>
-                <button type="button" wire:click="cancel" class="px-4 py-2.5 text-sm font-semibold text-slate-600 hover:text-[#1474bd]">Batal</button>
+                <button type="button" wire:click="cancel" class="w-full px-4 py-2.5 text-sm font-semibold text-slate-600 hover:text-[#1474bd] sm:w-auto">Batal</button>
             </div>
         </form>
     @endif
 
-    <div wire:loading.class="opacity-60" wire:target="search,gotoPage,nextPage,previousPage" class="overflow-x-auto rounded-2xl border border-slate-200 bg-white">
-        <table class="min-w-full text-sm">
-            <thead class="bg-slate-50 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
-                <tr>
-                    <th scope="col" class="px-5 py-3">Kategori</th>
-                    <th scope="col" class="px-5 py-3">Slug</th>
-                    <th scope="col" class="px-5 py-3 text-right">Artikel</th>
-                    <th scope="col" class="px-5 py-3 text-right">Aksi</th>
-                </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100">
-                @forelse($this->categories as $category)
-                    <tr wire:key="category-{{ $category->id }}">
-                        <td class="px-5 py-4">
-                            <div class="font-semibold text-[#10243a]">
-                                {{ $category->name }}
-                            </div>
-                            <div class="mt-0.5 max-w-md truncate text-slate-500">{{ $category->description }}</div>
-                        </td>
-                        <td class="px-5 py-4 font-mono text-xs text-slate-600">{{ $category->slug }}</td>
-                        <td class="px-5 py-4 text-right tabular-nums">{{ $category->articles_count }}</td>
-                        <td class="px-5 py-4 text-right whitespace-nowrap">
-                            <button type="button" wire:click="edit({{ $category->id }})" class="font-semibold text-[#1474bd] hover:underline">Edit</button>
-                            <button type="button"
-                                wire:click="delete({{ $category->id }})"
-                                wire:confirm="Hapus kategori '{{ $category->name }}'? Tindakan ini tidak bisa dibatalkan."
-                                class="ml-4 font-semibold text-red-600 hover:underline">Hapus</button>
-                        </td>
-                    </tr>
-                @empty
+    <div wire:loading.class="opacity-60" wire:target="search,gotoPage,nextPage,previousPage" class="overflow-hidden rounded-2xl border border-slate-200 bg-white transition-opacity">
+
+        {{-- Tablet / desktop: tabel --}}
+        <div class="hidden overflow-x-auto md:block">
+            <table class="min-w-full text-sm">
+                <thead class="bg-slate-50 text-left text-xs font-bold uppercase tracking-wide text-slate-500">
                     <tr>
-                        <td colspan="4" class="px-5 py-12 text-center text-slate-400">Belum ada kategori yang cocok.</td>
+                        <th scope="col" class="px-5 py-3">Kategori</th>
+                        <th scope="col" class="px-5 py-3">Slug</th>
+                        <th scope="col" class="px-5 py-3 text-right">Artikel</th>
+                        <th scope="col" class="px-5 py-3 text-right">Aksi</th>
                     </tr>
-                @endforelse
-            </tbody>
-        </table>
+                </thead>
+                <tbody class="divide-y divide-slate-100">
+                    @forelse($this->categories as $category)
+                        <tr wire:key="category-{{ $category->id }}">
+                            <td class="px-5 py-4">
+                                <div class="font-semibold text-[#10243a]">
+                                    @if($category->is_featured)<span class="mr-1 text-[#d7a72b]" title="Kategori unggulan" aria-label="Kategori unggulan">★</span>@endif{{ $category->name }}
+                                </div>
+                                <div class="mt-0.5 max-w-md truncate text-slate-500">{{ $category->description }}</div>
+                            </td>
+                            <td class="px-5 py-4 font-mono text-xs text-slate-600">{{ $category->slug }}</td>
+                            <td class="px-5 py-4 text-right tabular-nums">{{ $category->articles_count }}</td>
+                            <td class="px-5 py-4 text-right whitespace-nowrap">
+                                <button type="button" wire:click="toggleFeatured({{ $category->id }})" class="mr-4 font-semibold text-[#8a6a0f] hover:underline">{{ $category->is_featured ? '★ Lepas' : '☆ Unggulkan' }}</button>
+                                <button type="button" wire:click="edit({{ $category->id }})" class="font-semibold text-[#1474bd] hover:underline">Edit</button>
+                                <button type="button"
+                                    wire:click="delete({{ $category->id }})"
+                                    wire:confirm="Hapus kategori '{{ $category->name }}'? Tindakan ini tidak bisa dibatalkan."
+                                    class="ml-4 font-semibold text-red-600 hover:underline">Hapus</button>
+                            </td>
+                        </tr>
+                    @empty
+                        <tr>
+                            <td colspan="4" class="px-5 py-12 text-center text-slate-400">Belum ada kategori yang cocok.</td>
+                        </tr>
+                    @endforelse
+                </tbody>
+            </table>
+        </div>
+
+        {{-- HP: daftar kartu --}}
+        <div class="divide-y divide-slate-100 md:hidden">
+            @forelse($this->categories as $category)
+                <article wire:key="category-card-{{ $category->id }}" class="space-y-3 p-4">
+                    <div class="flex items-start justify-between gap-3">
+                        <h3 class="min-w-0 font-semibold text-[#10243a]">@if($category->is_featured)<span class="mr-1 text-[#d7a72b]" aria-label="Kategori unggulan">★</span>@endif{{ $category->name }}</h3>
+                        <span class="shrink-0 rounded-full bg-slate-100 px-2.5 py-1 text-xs font-semibold tabular-nums text-slate-600">
+                            {{ $category->articles_count }} artikel
+                        </span>
+                    </div>
+
+                    <p class="line-clamp-2 text-sm text-slate-500">{{ $category->description }}</p>
+
+                    <p class="truncate font-mono text-xs text-slate-500">/{{ $category->slug }}</p>
+
+                    <div class="grid grid-cols-3 gap-2">
+                        <button type="button" wire:click="toggleFeatured({{ $category->id }})"
+                            class="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-[#8a6a0f] hover:bg-slate-50">{{ $category->is_featured ? '★ Lepas' : '☆ Unggul' }}</button>
+                        <button type="button" wire:click="edit({{ $category->id }})"
+                            class="rounded-lg border border-slate-200 px-3 py-2 text-sm font-semibold text-[#1474bd] hover:bg-slate-50">Edit</button>
+                        <button type="button"
+                            wire:click="delete({{ $category->id }})"
+                            wire:confirm="Hapus kategori '{{ $category->name }}'? Tindakan ini tidak bisa dibatalkan."
+                            class="rounded-lg border border-red-200 px-3 py-2 text-sm font-semibold text-red-600 hover:bg-red-50">Hapus</button>
+                    </div>
+                </article>
+            @empty
+                <p class="px-4 py-12 text-center text-sm text-slate-400">Belum ada kategori yang cocok.</p>
+            @endforelse
+        </div>
     </div>
 
     <div>{{ $this->categories->links() }}</div>

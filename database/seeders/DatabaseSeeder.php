@@ -28,6 +28,8 @@ class DatabaseSeeder extends Seeder
             CategorySeeder::class,  
             ArticleSeeder::class,  
             ArticleCustomSeeder::class,  
+            FeaturedSeeder::class,  
+            // TrendingTopicSeeder::class,  
         ]);
     }
 }

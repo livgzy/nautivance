@@ -36,7 +36,7 @@ new class extends Component
             <p class="mb-3 text-xs font-extrabold uppercase tracking-wide text-slate-500">Atau jelajahi kategori</p>
             <div class="flex flex-wrap justify-center gap-2">
                 @foreach($this->categories as $category)
-                    <a href="{{ route('articles', $category['slug']) }}" wire:navigate wire:key="e404-{{ $category['id'] }}"
+                    <a href="{{ route('category.show', $category['slug']) }}" wire:navigate wire:key="e404-{{ $category['id'] }}"
                         class="rounded-full border border-slate-200 bg-white px-4 py-1.5 text-sm font-semibold text-[#0a3768] transition hover:border-[#d7a72b] hover:bg-[#d7a72b]/10">{{ $category['name'] }}</a>
                 @endforeach
             </div>
