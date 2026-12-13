@@ -11,15 +11,15 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('article_education', function (Blueprint $table) {
-            // $table->id();
-            $table->foreignId('article_id')->primary()->constrained()->cascadeOnDelete();
-            $table->string('provider');
-            $table->date('deadline');
-            $table->string('funding_amount')->nullable();
-            $table->string('application_url')->nullable();
-            $table->timestamps();
-        });
+        // Schema::create('article_education', function (Blueprint $table) {
+        //     // $table->id();
+        //     $table->foreignId('article_id')->primary()->constrained()->cascadeOnDelete();
+        //     $table->string('provider')->nullable();
+        //     $table->date('deadline')->nullable();
+        //     $table->string('funding_amount')->nullable();
+        //     $table->string('application_url')->nullable();
+        //     $table->timestamps();
+        // });
     }
 
     /**

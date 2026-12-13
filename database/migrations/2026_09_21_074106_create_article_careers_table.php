@@ -11,13 +11,13 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('article_careers', function (Blueprint $table) {
-            // $table->id();
-            $table->foreignId('article_id')->primary()->constrained()->cascadeOnDelete();
-            $table->enum('career_stage', ['cadet', 'mualim_iii', 'mualim_ii', 'mualim_i', 'captain'])->nullable();
-            $table->string('topic')->nullable();
-            $table->timestamps();
-        });
+        // Schema::create('article_careers', function (Blueprint $table) {
+        //     // $table->id();
+        //     $table->foreignId('article_id')->primary()->constrained()->cascadeOnDelete();
+        //     $table->enum('career_stage', ['cadet', 'mualim_iii', 'mualim_ii', 'mualim_i', 'captain'])->nullable();
+        //     $table->string('topic')->nullable();
+        //     $table->timestamps();
+        // });
     }
 
     /**

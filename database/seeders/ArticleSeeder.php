@@ -2,19 +2,25 @@
 
 namespace Database\Seeders;
 
-use Illuminate\Database\Console\Seeds\WithoutModelEvents;
-use Illuminate\Database\Seeder;
 use App\Models\Article;
-use App\Models\ArticleCareer;
-use App\Models\ArticleEducation;
-use App\Models\ArticleGuide;
-use App\Models\ArticleJob;
-use App\Models\ArticleResource;
 use App\Models\Category;
 use App\Models\User;
+use App\Support\CategoryFieldSchema;
+use Illuminate\Database\Seeder;
 
+/**
+ * Artikel contoh untuk tes tampilan, pagination, dan pencarian.
+ *
+ * Tidak ada tabel detail per jenis: isian khusus tiap artikel disimpan di kolom JSON articles.field_values,
+ * dengan key yang sama seperti field bawaan di CategoryFieldPresetSeeder (career_stage, company_name, dst).
+ * Jadi seeder ini dijalankan SETELAH kategori dibuat; field-nya dipastikan ada lewat pemanggilan di awal run().
+ */
 class ArticleSeeder extends Seeder
 {
+    private ?User $author = null;
+
+    /** @var array<string, int> slug kategori => id */
+    private array $categoryIds = [];
 
     private function richContent(int $imageSeed, string $docLabel): string
     {
@@ -38,182 +44,105 @@ class ArticleSeeder extends Seeder
         HTML;
     }
 
-    /**
-     * Run the database seeds.
-     */
     public function run(): void
     {
-        $author = User::where('is_admin', 1)->first() ?? User::first();
+        if (! CategoryFieldSchema::columnExists()) {
+            $this->command?->warn('Kolom categories.field_schema / articles.field_values belum ada. Tambahkan di migration categories dan articles dulu.');
 
-        // --- Career (2 artikel awal, dibiarkan seperti semula) ---
-        $career = Article::updateOrCreate(
-            ['slug' => 'cara-menyusun-cv-pelaut'],
-            [
-                'category_id' => Category::where('slug', 'career')->value('id'),
-                'user_id' => $author->id,
-                'title' => 'Cara Menyusun CV Pelaut yang Menarik Perekrut',
-                'excerpt' => 'Panduan singkat menyusun CV pelaut supaya lebih dilirik perusahaan pelayaran.',
-                'thumbnail' => 'https://picsum.photos/600/400?random=1',
-                'content' => $this->richContent(1, 'Unduh Template CV Pelaut (PDF)'),
-                'status' => 'published',
-                'published_at' => now(),
-            ]
-        );
-        ArticleCareer::updateOrCreate(
-            ['article_id' => $career->id],
-            ['career_stage' => 'cadet', 'topic' => 'CV Tips']
-        );
+            return;
+        }
 
-        $career2 = Article::updateOrCreate(
-            ['slug' => 'lorem-ipsum-dolor'],
-            [
-                'category_id' => Category::where('slug', 'career')->value('id'),
-                'user_id' => $author->id,
-                'title' => 'Do sint sit ad officia ullamco amet Lorem velit officia sint eiusmod minim. ',
-                'excerpt' => 'Do eiusmod labore sunt sit fugiat exercitation nostrud nostrud sint ullamco. Laborum in eiusmod sunt ut fugiat officia. Do velit minim eu mollit duis. Nostrud laboris occaecat ea culpa Lorem fugiat culpa nostrud eiusmod reprehenderit. Laboris cupidatat duis aliqua duis ipsum amet ipsum dolor culpa.',
-                'thumbnail' => 'https://picsum.photos/600/400?random=1',
-                'content' => $this->richContent(1, 'Quis officia officia laborum aliquip ipsum sint officia consectetur aliquip.'),
-                'status' => 'published',
-                'published_at' => now(),
-            ]
-        );
-        ArticleCareer::updateOrCreate(
-            ['article_id' => $career2->id],
-            ['career_stage' => 'cadet', 'topic' => 'Cadet Tips']
-        );
+        // Pastikan field bawaan kelima kategori sudah ada (hanya mengisi yang masih kosong).
+        $this->call(CategoryFieldPresetSeeder::class);
 
-        // --- Seafarer Guide (1 artikel awal, dibiarkan seperti semula) ---
-        $guide = Article::updateOrCreate(
-            ['slug' => 'mengenal-sertifikat-stcw'],
-            [
-                'category_id' => Category::where('slug', 'guide')->value('id'),
-                'user_id' => $author->id,
-                'title' => 'Mengenal Sertifikat STCW untuk Pelaut',
-                'excerpt' => 'Penjelasan dasar tentang sertifikat STCW dan kenapa penting buat pelaut.',
-                'thumbnail' => 'https://picsum.photos/600/400?random=2',
-                'content' => $this->richContent(2, 'Unduh Ringkasan Ketentuan STCW (PDF)'),
-                'status' => 'published',
-                'published_at' => now(),
-            ]
-        );
-        ArticleGuide::updateOrCreate(
-            ['article_id' => $guide->id],
-            ['certificate_code' => 'STCW', 'applicable_rank' => 'Semua Rank']
-        );
+        $this->author = User::where('is_admin', 1)->first() ?? User::first();
+        $this->categoryIds = Category::pluck('id', 'slug')->all();
 
-        // --- Education (1 artikel awal, dibiarkan seperti semula) ---
-        $education = Article::updateOrCreate(
-            ['slug' => 'beasiswa-pelayaran-2026'],
-            [
-                'category_id' => Category::where('slug', 'education')->value('id'),
-                'user_id' => $author->id,
-                'title' => 'Beasiswa Pelayaran 2026 dari Kemenhub',
-                'excerpt' => 'Informasi pendaftaran beasiswa pelayaran tahun 2026.',
-                'thumbnail' => 'https://picsum.photos/600/400?random=3',
-                'content' => $this->richContent(3, 'Unduh Formulir Pendaftaran Beasiswa (PDF)'),
-                'status' => 'published',
-                'published_at' => now(),
-            ]
-        );
-        ArticleEducation::updateOrCreate(
-            ['article_id' => $education->id],
-            [
-                'provider' => 'Kementerian Perhubungan',
-                'deadline' => now()->addMonths(2),
-                'funding_amount' => 'Penuh (SPP + biaya hidup)',
-                'application_url' => 'https://beasiswa.dephub.go.id',
-            ]
-        );
-
-        // --- Jobs (1 artikel awal, dibiarkan seperti semula) ---
-        $job = Article::updateOrCreate(
-            ['slug' => 'lowongan-deck-officer-pt-pelni'],
-            [
-                'category_id' => Category::where('slug', 'jobs')->value('id'),
-                'user_id' => $author->id,
-                'title' => 'Lowongan Deck Officer — PT Pelni',
-                'excerpt' => 'PT Pelni membuka lowongan Deck Officer untuk armada domestik.',
-                'thumbnail' => 'https://picsum.photos/600/400?random=4',
-                'content' => $this->richContent(4, 'Unduh Deskripsi Pekerjaan Lengkap (PDF)'),
-                'status' => 'published',
-                'published_at' => now(),
-            ]
-        );
-        ArticleJob::updateOrCreate(
-            ['article_id' => $job->id],
-            [
-                'company_name' => 'PT Pelni',
-                'location' => 'Jakarta',
-                'apply_url' => 'https://karir.pelni.co.id',
-                'salary_range' => 'Rp8.000.000 - Rp12.000.000',
-                'job_type' => 'full_time',
-            ]
-        );
-
-        // --- Resources (1 artikel awal, dibiarkan seperti semula) ---
-        $resource = Article::updateOrCreate(
-            ['slug' => 'template-cv-pelaut-siap-pakai'],
-            [
-                'category_id' => Category::where('slug', 'resources')->value('id'),
-                'user_id' => $author->id,
-                'title' => 'Template CV Pelaut Siap Pakai',
-                'excerpt' => 'Unduh template CV pelaut dalam format Word, tinggal isi.',
-                'thumbnail' => 'https://picsum.photos/600/400?random=5',
-                'content' => $this->richContent(5, 'Unduh Template CV Pelaut (DOCX)'),
-                'status' => 'published',
-                'published_at' => now(),
-            ]
-        );
-        ArticleResource::updateOrCreate(
-            ['article_id' => $resource->id],
-            ['file_path' => 'resources/template-cv-pelaut.docx', 'file_type' => 'docx']
-        );
-
-        // --- Tambahan artikel biar lebih banyak buat tes pagination & search ---
-        $this->seedMoreCareerArticles($author);
-        $this->seedMoreGuideArticles($author);
-        $this->seedMoreEducationArticles($author);
-        $this->seedMoreJobArticles($author);
-        $this->seedMoreResourceArticles($author);
+        $this->seedCareer();
+        $this->seedGuide();
+        $this->seedEducation();
+        $this->seedJobs();
+        $this->seedResources();
     }
 
-    private function seedMoreCareerArticles(User $author): void
+    /**
+     * Membuat/memperbarui satu artikel beserta isian field tambahannya.
+     * $fields: key => nilai. Nilai kosong (null / '') dibuang. Hanya key yang ada di definisi kategori yang disimpan.
+     */
+    private function article(string $categorySlug, string $slug, array $attrs, array $fields): Article
     {
-        $categoryId = Category::where('slug', 'career')->value('id');
+        $category = Category::where('slug', $categorySlug)->firstOrFail();
 
+        $article = Article::updateOrCreate(['slug' => $slug], [
+            'category_id' => $this->categoryIds[$categorySlug],
+            'user_id' => $this->author?->id,
+            'status' => 'published',
+        ] + $attrs);
+
+        $allowed = array_column(CategoryFieldSchema::for($category), 'key');
+        $values = array_filter(
+            array_intersect_key($fields, array_flip($allowed)),
+            fn ($v) => $v !== null && $v !== '',
+        );
+
+        // Isi lama ditimpa; toStorage() menyesuaikan dengan ada/tidaknya cast array di model Article.
+        $article->forceFill(['field_values' => CategoryFieldSchema::toStorage($article, $values)])->save();
+
+        return $article;
+    }
+
+    /** Atribut umum satu artikel contoh. */
+    private function attrs(string $title, string $excerpt, int $seed, string $docLabel, int $daysAgo): array
+    {
+        return [
+            'title' => $title,
+            'excerpt' => $excerpt,
+            'thumbnail' => "https://picsum.photos/600/400?random={$seed}",
+            'content' => $this->richContent($seed, $docLabel),
+            'published_at' => $daysAgo === 0 ? now() : now()->subDays($daysAgo),
+        ];
+    }
+
+    private function seedCareer(): void
+    {
+        // 2 artikel awal.
+        $this->article('career', 'cara-menyusun-cv-pelaut',
+            $this->attrs('Cara Menyusun CV Pelaut yang Menarik Perekrut', 'Panduan singkat menyusun CV pelaut supaya lebih dilirik perusahaan pelayaran.', 1, 'Unduh Template CV Pelaut (PDF)', 0),
+            ['career_stage' => 'Cadet', 'topic' => 'CV Tips']
+        );
+
+        $this->article('career', 'lorem-ipsum-dolor',
+            $this->attrs(
+                'Do sint sit ad officia ullamco amet Lorem velit officia sint eiusmod minim. ',
+                'Do eiusmod labore sunt sit fugiat exercitation nostrud nostrud sint ullamco. Laborum in eiusmod sunt ut fugiat officia. Do velit minim eu mollit duis. Nostrud laboris occaecat ea culpa Lorem fugiat culpa nostrud eiusmod reprehenderit. Laboris cupidatat duis aliqua duis ipsum amet ipsum dolor culpa.',
+                1, 'Quis officia officia laborum aliquip ipsum sint officia consectetur aliquip.', 0
+            ),
+            ['career_stage' => 'Cadet', 'topic' => 'Cadet Tips']
+        );
+
+        // Tambahan untuk tes pagination & search.
         $items = [
-            ['5-kesalahan-wawancara-kerja-pelayaran', '5 Kesalahan Umum Saat Wawancara Kerja di Perusahaan Pelayaran', 'Hindari kesalahan-kesalahan ini supaya peluang diterima kerja makin besar.', 'cadet', 'Interview Tips'],
-            ['jenjang-karier-di-kapal', 'Jenjang Karier di Kapal: Dari Kadet Sampai Kapten', 'Memahami tahapan karier pelaut dari awal sampai posisi tertinggi.', 'mualim_iii', 'Career Path'],
-            ['tips-negosiasi-gaji-perwira-pemula', 'Tips Negosiasi Gaji untuk Perwira Pelayaran Pemula', 'Cara menegosiasikan gaji dengan percaya diri tanpa terkesan berlebihan.', 'mualim_ii', 'Salary Guide'],
-            ['personal-branding-pelaut-profesional', 'Cara Membangun Personal Branding sebagai Pelaut Profesional', 'Manfaatkan media sosial dan portofolio buat menonjol di industri pelayaran.', 'mualim_i', 'Personal Branding'],
-            ['kapal-niaga-vs-kapal-pesiar', 'Perbedaan Kerja di Kapal Niaga vs Kapal Pesiar', 'Kenali plus minus masing-masing sebelum menentukan jalur karier.', 'captain', 'Career Path'],
+            ['5-kesalahan-wawancara-kerja-pelayaran', '5 Kesalahan Umum Saat Wawancara Kerja di Perusahaan Pelayaran', 'Hindari kesalahan-kesalahan ini supaya peluang diterima kerja makin besar.', 'Cadet', 'Interview Tips'],
+            ['jenjang-karier-di-kapal', 'Jenjang Karier di Kapal: Dari Kadet Sampai Kapten', 'Memahami tahapan karier pelaut dari awal sampai posisi tertinggi.', 'Mualim III', 'Career Path'],
+            ['tips-negosiasi-gaji-perwira-pemula', 'Tips Negosiasi Gaji untuk Perwira Pelayaran Pemula', 'Cara menegosiasikan gaji dengan percaya diri tanpa terkesan berlebihan.', 'Mualim II', 'Salary Guide'],
+            ['personal-branding-pelaut-profesional', 'Cara Membangun Personal Branding sebagai Pelaut Profesional', 'Manfaatkan media sosial dan portofolio buat menonjol di industri pelayaran.', 'Mualim I', 'Personal Branding'],
+            ['kapal-niaga-vs-kapal-pesiar', 'Perbedaan Kerja di Kapal Niaga vs Kapal Pesiar', 'Kenali plus minus masing-masing sebelum menentukan jalur karier.', 'Captain', 'Career Path'],
         ];
 
         foreach ($items as $i => [$slug, $title, $excerpt, $stage, $topic]) {
-            $seed = 10 + $i;
-            $article = Article::updateOrCreate(
-                ['slug' => $slug],
-                [
-                    'category_id' => $categoryId,
-                    'user_id' => $author->id,
-                    'title' => $title,
-                    'excerpt' => $excerpt,
-                    'thumbnail' => "https://picsum.photos/600/400?random={$seed}",
-                    'content' => $this->richContent($seed, 'Unduh Panduan Terkait (PDF)'),
-                    'status' => 'published',
-                    'published_at' => now()->subDays($i + 1),
-                ]
-            );
-            ArticleCareer::updateOrCreate(
-                ['article_id' => $article->id],
+            $this->article('career', $slug,
+                $this->attrs($title, $excerpt, 10 + $i, 'Unduh Panduan Terkait (PDF)', $i + 1),
                 ['career_stage' => $stage, 'topic' => $topic]
             );
         }
     }
 
-    private function seedMoreGuideArticles(User $author): void
+    private function seedGuide(): void
     {
-        $categoryId = Category::where('slug', 'guide')->value('id');
+        $this->article('guide', 'mengenal-sertifikat-stcw',
+            $this->attrs('Mengenal Sertifikat STCW untuk Pelaut', 'Penjelasan dasar tentang sertifikat STCW dan kenapa penting buat pelaut.', 2, 'Unduh Ringkasan Ketentuan STCW (PDF)', 0),
+            ['certificate_code' => 'STCW', 'applicable_rank' => 'Semua Rank']
+        );
 
         $items = [
             ['panduan-sertifikat-bst', 'Panduan Lengkap Sertifikat BST (Basic Safety Training)', 'Apa saja materi BST dan kenapa wajib dimiliki sebelum naik kapal pertama kali.', 'BST', 'Kadet'],
@@ -223,35 +152,28 @@ class ArticleSeeder extends Seeder
             ['panduan-dasar-bongkar-muat-kontainer', 'Panduan Dasar Bongkar Muat Kapal Kontainer', 'Proses dan istilah penting dalam operasi bongkar muat peti kemas.', 'IMDG Code', 'Deck Officer'],
         ];
 
-        foreach ($items as $i => [$slug, $title, $excerpt, $certCode, $rank]) {
-            $seed = 20 + $i;
-            $article = Article::updateOrCreate(
-                ['slug' => $slug],
-                [
-                    'category_id' => $categoryId,
-                    'user_id' => $author->id,
-                    'title' => $title,
-                    'excerpt' => $excerpt,
-                    'thumbnail' => "https://picsum.photos/600/400?random={$seed}",
-                    'content' => $this->richContent($seed, 'Unduh Ringkasan Terkait (PDF)'),
-                    'status' => 'published',
-                    'published_at' => now()->subDays($i + 1),
-                ]
-            );
-            ArticleGuide::updateOrCreate(
-                ['article_id' => $article->id],
-                ['certificate_code' => $certCode, 'applicable_rank' => $rank]
+        foreach ($items as $i => [$slug, $title, $excerpt, $code, $rank]) {
+            $this->article('guide', $slug,
+                $this->attrs($title, $excerpt, 20 + $i, 'Unduh Ringkasan Terkait (PDF)', $i + 1),
+                ['certificate_code' => $code, 'applicable_rank' => $rank]
             );
         }
     }
 
-    private function seedMoreEducationArticles(User $author): void
+    private function seedEducation(): void
     {
-        $categoryId = Category::where('slug', 'education')->value('id');
+        // Tanggal disimpan sebagai teks Y-m-d (field berjenis "Tanggal").
+        $this->article('education', 'beasiswa-pelayaran-2026',
+            $this->attrs('Beasiswa Pelayaran 2026 dari Kemenhub', 'Informasi pendaftaran beasiswa pelayaran tahun 2026.', 3, 'Unduh Formulir Pendaftaran Beasiswa (PDF)', 0),
+            [
+                'provider' => 'Kementerian Perhubungan',
+                'deadline' => now()->addMonths(2)->toDateString(),
+                'funding_amount' => 'Penuh (SPP + biaya hidup)',
+                'application_url' => 'https://beasiswa.dephub.go.id',
+            ]
+        );
 
-        // Semua entri di sini butuh 'deadline' beneran (kolomnya wajib diisi
-        // di skema), jadi saya pilih topik yang memang punya batas waktu
-        // pendaftaran, bukan artikel listicle/perbandingan yang nggak punya deadline.
+        // Semua entri butuh batas pendaftaran (field wajib), jadi topiknya yang memang punya deadline.
         $items = [
             ['beasiswa-pip-semarang-2026', 'Beasiswa Pelayaran dari PIP Semarang 2026', 'PIP Semarang membuka pendaftaran beasiswa untuk calon taruna baru.', 'PIP Semarang', 1, 'Sebagian (SPP)', 'https://pip-semarang.ac.id'],
             ['beasiswa-ikatan-dinas-kemenhub', 'Beasiswa Ikatan Dinas Kemenhub untuk Taruna Pelayaran', 'Program beasiswa penuh dengan ikatan dinas setelah lulus.', 'Kementerian Perhubungan', 3, 'Penuh + Ikatan Dinas', 'https://beasiswa.dephub.go.id/ikatan-dinas'],
@@ -260,103 +182,75 @@ class ArticleSeeder extends Seeder
             ['beasiswa-yayasan-sampoerna-anak-pelaut', 'Beasiswa Yayasan Sampoerna untuk Anak Pelaut', 'Program beasiswa pendidikan khusus untuk anak dari keluarga pelaut.', 'Yayasan Sampoerna', 4, 'Sebagian', 'https://sampoernafoundation.org'],
         ];
 
-        foreach ($items as $i => [$slug, $title, $excerpt, $provider, $deadlineMonths, $funding, $applyUrl]) {
-            $seed = 30 + $i;
-            $article = Article::updateOrCreate(
-                ['slug' => $slug],
-                [
-                    'category_id' => $categoryId,
-                    'user_id' => $author->id,
-                    'title' => $title,
-                    'excerpt' => $excerpt,
-                    'thumbnail' => "https://picsum.photos/600/400?random={$seed}",
-                    'content' => $this->richContent($seed, 'Unduh Info Selengkapnya (PDF)'),
-                    'status' => 'published',
-                    'published_at' => now()->subDays($i + 1),
-                ]
-            );
-            ArticleEducation::updateOrCreate(
-                ['article_id' => $article->id],
+        foreach ($items as $i => [$slug, $title, $excerpt, $provider, $months, $funding, $url]) {
+            $this->article('education', $slug,
+                $this->attrs($title, $excerpt, 30 + $i, 'Unduh Info Selengkapnya (PDF)', $i + 1),
                 [
                     'provider' => $provider,
-                    'deadline' => now()->addMonths($deadlineMonths),
+                    'deadline' => now()->addMonths($months)->toDateString(),
                     'funding_amount' => $funding,
-                    'application_url' => $applyUrl,
+                    'application_url' => $url,
                 ]
             );
         }
     }
 
-    private function seedMoreJobArticles(User $author): void
+    private function seedJobs(): void
     {
-        $categoryId = Category::where('slug', 'jobs')->value('id');
+        // Pilihan "Tipe pekerjaan" mengikuti daftar di field: Full-time, Part-time, Kontrak, Magang.
+        $this->article('jobs', 'lowongan-deck-officer-pt-pelni',
+            $this->attrs('Lowongan Deck Officer — PT Pelni', 'PT Pelni membuka lowongan Deck Officer untuk armada domestik.', 4, 'Unduh Deskripsi Pekerjaan Lengkap (PDF)', 0),
+            [
+                'company_name' => 'PT Pelni',
+                'location' => 'Jakarta',
+                'apply_url' => 'https://karir.pelni.co.id',
+                'salary_range' => 'Rp8.000.000 - Rp12.000.000',
+                'job_type' => 'Full-time',
+            ]
+        );
 
         $items = [
-            ['lowongan-chief-engineer-meratus', 'Lowongan Chief Engineer — PT Meratus Line', 'Meratus Line mencari Chief Engineer berpengalaman untuk kapal kontainer.', 'PT Meratus Line', 'Surabaya', 'https://karir.meratusline.com', 'Rp15.000.000 - Rp20.000.000', 'full_time'],
-            ['lowongan-kadet-samudera-indonesia', 'Lowongan Kadet Pelayaran — PT Samudera Indonesia', 'Program kadet untuk lulusan baru taruna pelayaran.', 'PT Samudera Indonesia', 'Jakarta', 'https://karir.samudera.id', 'Sesuai ketentuan program kadet', 'internship'],
-            ['lowongan-second-officer-maersk', 'Lowongan Second Officer — Maersk Indonesia', 'Maersk membuka posisi Second Officer untuk armada internasional.', 'Maersk Indonesia', 'Jakarta', 'https://careers.maersk.com', 'USD 2.500 - USD 3.200', 'contract'],
-            ['lowongan-bosun-djakarta-lloyd', 'Lowongan Bosun — PT Djakarta Lloyd', 'Dibutuhkan Bosun berpengalaman untuk kapal kargo domestik.', 'PT Djakarta Lloyd', 'Jakarta', 'https://djakartalloyd.co.id/karir', 'Rp6.000.000 - Rp8.000.000', 'contract'],
-            ['lowongan-crewing-officer-pelindo', 'Lowongan Crewing Officer — PT Pelindo', 'Posisi darat untuk mengelola penempatan awak kapal.', 'PT Pelindo', 'Jakarta', 'https://karir.pelindo.co.id', 'Rp7.000.000 - Rp10.000.000', 'full_time'],
+            ['lowongan-chief-engineer-meratus', 'Lowongan Chief Engineer — PT Meratus Line', 'Meratus Line mencari Chief Engineer berpengalaman untuk kapal kontainer.', 'PT Meratus Line', 'Surabaya', 'https://karir.meratusline.com', 'Rp15.000.000 - Rp20.000.000', 'Full-time'],
+            ['lowongan-kadet-samudera-indonesia', 'Lowongan Kadet Pelayaran — PT Samudera Indonesia', 'Program kadet untuk lulusan baru taruna pelayaran.', 'PT Samudera Indonesia', 'Jakarta', 'https://karir.samudera.id', 'Sesuai ketentuan program kadet', 'Magang'],
+            ['lowongan-second-officer-maersk', 'Lowongan Second Officer — Maersk Indonesia', 'Maersk membuka posisi Second Officer untuk armada internasional.', 'Maersk Indonesia', 'Jakarta', 'https://careers.maersk.com', 'USD 2.500 - USD 3.200', 'Kontrak'],
+            ['lowongan-bosun-djakarta-lloyd', 'Lowongan Bosun — PT Djakarta Lloyd', 'Dibutuhkan Bosun berpengalaman untuk kapal kargo domestik.', 'PT Djakarta Lloyd', 'Jakarta', 'https://djakartalloyd.co.id/karir', 'Rp6.000.000 - Rp8.000.000', 'Kontrak'],
+            ['lowongan-crewing-officer-pelindo', 'Lowongan Crewing Officer — PT Pelindo', 'Posisi darat untuk mengelola penempatan awak kapal.', 'PT Pelindo', 'Jakarta', 'https://karir.pelindo.co.id', 'Rp7.000.000 - Rp10.000.000', 'Full-time'],
         ];
 
-        foreach ($items as $i => [$slug, $title, $excerpt, $company, $location, $applyUrl, $salary, $jobType]) {
-            $seed = 40 + $i;
-            $article = Article::updateOrCreate(
-                ['slug' => $slug],
-                [
-                    'category_id' => $categoryId,
-                    'user_id' => $author->id,
-                    'title' => $title,
-                    'excerpt' => $excerpt,
-                    'thumbnail' => "https://picsum.photos/600/400?random={$seed}",
-                    'content' => $this->richContent($seed, 'Unduh Deskripsi Pekerjaan Lengkap (PDF)'),
-                    'status' => 'published',
-                    'published_at' => now()->subDays($i + 1),
-                ]
-            );
-            ArticleJob::updateOrCreate(
-                ['article_id' => $article->id],
+        foreach ($items as $i => [$slug, $title, $excerpt, $company, $location, $url, $salary, $type]) {
+            $this->article('jobs', $slug,
+                $this->attrs($title, $excerpt, 40 + $i, 'Unduh Deskripsi Pekerjaan Lengkap (PDF)', $i + 1),
                 [
                     'company_name' => $company,
                     'location' => $location,
-                    'apply_url' => $applyUrl,
+                    'apply_url' => $url,
                     'salary_range' => $salary,
-                    'job_type' => $jobType,
+                    'job_type' => $type,
                 ]
             );
         }
     }
 
-    private function seedMoreResourceArticles(User $author): void
+    private function seedResources(): void
     {
-        $categoryId = Category::where('slug', 'resources')->value('id');
+        // Field "file" menyimpan path di disk publik. File contoh ini belum ada fisiknya, jadi hanya untuk tes tampilan.
+        $this->article('resources', 'template-cv-pelaut-siap-pakai',
+            $this->attrs('Template CV Pelaut Siap Pakai', 'Unduh template CV pelaut dalam format Word, tinggal isi.', 5, 'Unduh Template CV Pelaut (DOCX)', 0),
+            ['file' => 'resources/template-cv-pelaut.docx']
+        );
 
         $items = [
-            ['checklist-dokumen-sebelum-naik-kapal', 'Checklist Dokumen Wajib Sebelum Naik Kapal', 'Daftar dokumen yang wajib disiapkan sebelum sign on.', 'resources/checklist-dokumen-naik-kapal.pdf', 'pdf'],
-            ['template-surat-lamaran-pelaut', 'Template Surat Lamaran Kerja Pelaut', 'Contoh surat lamaran yang bisa langsung disesuaikan.', 'resources/template-surat-lamaran-pelaut.docx', 'docx'],
-            ['contoh-logbook-pelaut', 'Contoh Logbook Pelaut yang Benar', 'Panduan dan contoh pengisian logbook sesuai standar.', 'resources/contoh-logbook-pelaut.pdf', 'pdf'],
-            ['template-laporan-praktek-laut', 'Template Laporan Praktek Laut (Prala)', 'Format laporan Prala siap pakai untuk taruna.', 'resources/template-laporan-prala.docx', 'docx'],
-            ['panduan-cv-ats-friendly-pelaut', 'Panduan Format CV ATS-Friendly untuk Pelaut', 'Tips format CV supaya lolos sistem seleksi otomatis (ATS).', 'resources/panduan-cv-ats-pelaut.pdf', 'pdf'],
+            ['checklist-dokumen-sebelum-naik-kapal', 'Checklist Dokumen Wajib Sebelum Naik Kapal', 'Daftar dokumen yang wajib disiapkan sebelum sign on.', 'resources/checklist-dokumen-naik-kapal.pdf'],
+            ['template-surat-lamaran-pelaut', 'Template Surat Lamaran Kerja Pelaut', 'Contoh surat lamaran yang bisa langsung disesuaikan.', 'resources/template-surat-lamaran-pelaut.docx'],
+            ['contoh-logbook-pelaut', 'Contoh Logbook Pelaut yang Benar', 'Panduan dan contoh pengisian logbook sesuai standar.', 'resources/contoh-logbook-pelaut.pdf'],
+            ['template-laporan-praktek-laut', 'Template Laporan Praktek Laut (Prala)', 'Format laporan Prala siap pakai untuk taruna.', 'resources/template-laporan-prala.docx'],
+            ['panduan-cv-ats-friendly-pelaut', 'Panduan Format CV ATS-Friendly untuk Pelaut', 'Tips format CV supaya lolos sistem seleksi otomatis (ATS).', 'resources/panduan-cv-ats-pelaut.pdf'],
         ];
 
-        foreach ($items as $i => [$slug, $title, $excerpt, $filePath, $fileType]) {
-            $seed = 50 + $i;
-            $article = Article::updateOrCreate(
-                ['slug' => $slug],
-                [
-                    'category_id' => $categoryId,
-                    'user_id' => $author->id,
-                    'title' => $title,
-                    'excerpt' => $excerpt,
-                    'thumbnail' => "https://picsum.photos/600/400?random={$seed}",
-                    'content' => $this->richContent($seed, 'Unduh ' . $title),
-                    'status' => 'published',
-                    'published_at' => now()->subDays($i + 1),
-                ]
-            );
-            ArticleResource::updateOrCreate(
-                ['article_id' => $article->id],
-                ['file_path' => $filePath, 'file_type' => $fileType]
+        foreach ($items as $i => [$slug, $title, $excerpt, $path]) {
+            $this->article('resources', $slug,
+                $this->attrs($title, $excerpt, 50 + $i, 'Unduh ' . $title, $i + 1),
+                ['file' => $path]
             );
         }
     }

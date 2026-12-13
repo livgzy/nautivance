@@ -6,6 +6,10 @@ use Illuminate\Database\Eloquent\Model;
 
 class ArticleCustom extends Model
 {
+    protected $primaryKey = 'article_id';
+    public $incrementing = false;
+    protected $keyType = 'int';
+
     protected $fillable = [
         'article_id', 'name', 'custom_fields',
     ];

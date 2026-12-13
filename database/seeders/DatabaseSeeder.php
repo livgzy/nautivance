@@ -26,8 +26,9 @@ class DatabaseSeeder extends Seeder
         $this->call([
             UserSeeder::class,      
             CategorySeeder::class,  
+            CategoryFieldPresetSeeder::class,  
             ArticleSeeder::class,  
-            ArticleCustomSeeder::class,  
+            // ArticleCustomSeeder::class,  
             FeaturedSeeder::class,  
             // TrendingTopicSeeder::class,  
         ]);

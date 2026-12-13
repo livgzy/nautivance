@@ -11,12 +11,12 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('article_customs', function (Blueprint $table) {
-            $table->foreignId('article_id')->primary()->constrained()->cascadeOnDelete();
-            $table->string('name');
-            $table->json('custom_fields')->nullable();
-            $table->timestamps();
-        });
+        // Schema::create('article_customs', function (Blueprint $table) {
+        //     $table->foreignId('article_id')->primary()->constrained()->cascadeOnDelete();
+        //     $table->string('name');
+        //     $table->json('custom_fields')->nullable();
+        //     $table->timestamps();
+        // });
     }
 
     /**

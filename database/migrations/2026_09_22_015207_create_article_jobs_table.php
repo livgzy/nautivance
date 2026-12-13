@@ -11,16 +11,16 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('article_jobs', function (Blueprint $table) {
-            // $table->id();
-            $table->foreignId('article_id')->primary()->constrained()->cascadeOnDelete();
-            $table->string('company_name');
-            $table->string('location')->nullable();
-            $table->string('apply_url');
-            $table->string('salary_range')->nullable();
-            $table->string('job_type')->nullable();
-            $table->timestamps();
-        });
+        // Schema::create('article_jobs', function (Blueprint $table) {
+        //     // $table->id();
+        //     $table->foreignId('article_id')->primary()->constrained()->cascadeOnDelete();
+        //     $table->string('company_name')->nullable();
+        //     $table->string('location')->nullable();
+        //     $table->string('apply_url')->nullable();
+        //     $table->string('salary_range')->nullable();
+        //     $table->string('job_type')->nullable();
+        //     $table->timestamps();
+        // });
     }
 
     /**

@@ -11,6 +11,7 @@ class Article extends Model
         'user_id', 
         'title', 
         'slug',
+        'field_values',
         'excerpt', 
         'content', 
         'thumbnail',
@@ -22,6 +23,7 @@ class Article extends Model
 
     protected $casts = [
         'published_at' => 'datetime',
+        'field_values' => 'array',
     ];
 
     public function category()
@@ -34,50 +36,50 @@ class Article extends Model
         return $this->belongsTo(User::class, 'user_id');
     }
 
-    public function career()
-    {
-        return $this->hasOne(ArticleCareer::class);
-    }
+    // public function career()
+    // {
+    //     return $this->hasOne(ArticleCareer::class);
+    // }
 
-    public function guide()
-    {
-        return $this->hasOne(ArticleGuide::class);
-    }
+    // public function guide()
+    // {
+    //     return $this->hasOne(ArticleGuide::class);
+    // }
 
-    public function education()
-    {
-        return $this->hasOne(ArticleEducation::class);
-    }
+    // public function education()
+    // {
+    //     return $this->hasOne(ArticleEducation::class);
+    // }
 
-    public function job()
-    {
-        return $this->hasOne(ArticleJob::class);
-    }
+    // public function job()
+    // {
+    //     return $this->hasOne(ArticleJob::class);
+    // }
 
-    public function resource()
-    {
-        return $this->hasOne(ArticleResource::class);
-    }
+    // public function resource()
+    // {
+    //     return $this->hasOne(ArticleResource::class);
+    // }
 
-    public function custom()
-    {
-        return $this->hasOne(ArticleCustom::class);
-    }
+    // public function custom()
+    // {
+    //     return $this->hasOne(ArticleCustom::class);
+    // }
 
     // public function trendingTopics() 
     // { 
     //     return $this->belongsToMany(TrendingTopic::class, 'article_trending_topic')->withPivot('sort_order'); 
     // }
 
-    public function detail(): ?Model
-    {
-        return match ($this->category?->slug) {
-            'career' => $this->career,
-            'guide' => $this->guide,
-            'education' => $this->education,
-            'jobs' => $this->job,
-            'resources' => $this->resource,
-            default => null,
-        };
-    }
+    // public function detail(): ?Model
+    // {
+    //     return match ($this->category?->slug) {
+    //         'career' => $this->career,
+    //         'guide' => $this->guide,
+    //         'education' => $this->education,
+    //         'jobs' => $this->job,
+    //         'resources' => $this->resource,
+    //         default => null,
+    //     };
+    // }
 }

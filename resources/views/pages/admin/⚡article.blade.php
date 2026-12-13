@@ -2,6 +2,8 @@
 
 use App\Models\Article;
 use App\Models\Category;
+use App\Support\CategoryFieldSchema;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\Storage;
@@ -194,7 +196,7 @@ new #[Layout('layouts::admin')] class extends Component
 
         RateLimiter::hit($key, 60);
 
-        $article = Article::with('resource')->find($id);
+        $article = Article::with('category')->find($id);
         $this->confirmingDeleteId = null;
 
         if (! $article) {
@@ -205,14 +207,17 @@ new #[Layout('layouts::admin')] class extends Component
 
         $title = $article->title;
         $thumbnail = $article->thumbnail;
-        $resourcePath = $article->resource?->file_path;
+        $files = $this->uploadedFiles($article); // dibaca sebelum baris terhapus
 
-        // Baris di tabel subtype (article_jobs, dst) ikut terhapus lewat cascadeOnDelete.
+        // Nilai field tambahan ada di kolom articles.field_values, jadi ikut terhapus bersama barisnya.
         $article->delete();
 
         // File fisik dihapus SETELAH baris database berhasil terhapus.
         $this->deleteStoredFile($thumbnail);
-        $this->deleteStoredFile($resourcePath);
+
+        foreach ($files as $file) {
+            $this->deleteStoredFile($file);
+        }
 
         Log::info('Admin menghapus artikel', [
             'admin_id' => auth()->id(),
@@ -222,6 +227,26 @@ new #[Layout('layouts::admin')] class extends Component
         ]);
 
         $this->dispatch('notify', message: 'Artikel berhasil dihapus.', type: 'success');
+    }
+
+    /** Path file yang diunggah lewat field berjenis file di kategori artikel ini. */
+    private function uploadedFiles(Article $article): array
+    {
+        $keys = $article->category ? CategoryFieldSchema::fileKeys(CategoryFieldSchema::for($article->category)) : [];
+
+        if ($keys === []) {
+            return [];
+        }
+
+        $values = CategoryFieldSchema::values($article->getAttributes()['field_values'] ?? null);
+
+        if ($values === []) {
+            return [];
+        }
+
+        return array_values(array_filter(
+            array_map(fn ($k) => is_string($values[$k] ?? null) ? $values[$k] : null, $keys)
+        ));
     }
 
     /** Hanya hapus file di storage publik. URL eksternal dan path mencurigakan diabaikan. */
@@ -429,7 +454,12 @@ new #[Layout('layouts::admin')] class extends Component
                             </button>
                         </th>
                         <th scope="col" class="px-4 py-3 font-semibold">Kategori</th>
-                        <th scope="col" class="px-4 py-3 font-semibold">Status</th>
+                        <th scope="col" aria-sort="{{ $sortField === 'status' ? ($sortDirection === 'asc' ? 'ascending' : 'descending') : 'none' }}" class="px-4 py-3">
+                            <button type="button" wire:click="sortBy('status')" class="inline-flex items-center gap-1 font-semibold uppercase hover:text-[#1474bd]">
+                                Status
+                                @if($sortField === 'status')<span aria-hidden="true">{{ $sortDirection === 'asc' ? '▲' : '▼' }}</span>@endif
+                            </button>
+                        </th>
                         <th scope="col" aria-sort="{{ $sortField === 'published_at' ? ($sortDirection === 'asc' ? 'ascending' : 'descending') : 'none' }}" class="px-4 py-3">
                             <button type="button" wire:click="sortBy('published_at')" class="inline-flex items-center gap-1 font-semibold uppercase hover:text-[#1474bd]">
                                 Terbit
@@ -454,13 +484,13 @@ new #[Layout('layouts::admin')] class extends Component
                                 'status' => $article->status,
                                 'featured' => (bool) $article->is_featured,
                                 'view' => ($article->status === 'published' && Route::has('article.show')) ? route('article.show', $article->slug) : null,
-                                'show' => Route::has('admin.articles.show') ? route('admin.articles.show', $article) : null,
+                                'edit' => Route::has('admin.articles.edit') ? route('admin.articles.edit', $article->slug) : null,
+                                'detail' => Route::has('admin.articles.show') ? route('admin.articles.show', $article->slug) : null,
                             ];
                         @endphp
                         <tr wire:key="article-{{ $article->id }}" class="align-middle hover:bg-slate-50">
                             <td class="px-4 py-3">
                                 <div class="flex items-center gap-3">
-                                    <a href="{{ $article->slug }}"><x-lucide-external-link class="size-4" stroke-width="1"/> </a>
                                     @if($article->thumb_url)
                                         <img src="{{ $article->thumb_url }}" alt="" loading="lazy" referrerpolicy="no-referrer"
                                              class="h-12 w-16 flex-shrink-0 rounded object-cover">
@@ -517,6 +547,7 @@ new #[Layout('layouts::admin')] class extends Component
                         'published_at:desc' => 'Terbit terbaru',
                         'title:asc' => 'Judul A–Z',
                         'title:desc' => 'Judul Z–A',
+                        'status:asc' => 'Status',
                     ] as $value => $text)
                         <option value="{{ $value }}" @selected($sortField . ':' . $sortDirection === $value)>{{ $text }}</option>
                     @endforeach
@@ -536,7 +567,8 @@ new #[Layout('layouts::admin')] class extends Component
                                 'status' => $article->status,
                                 'featured' => (bool) $article->is_featured,
                                 'view' => ($article->status === 'published' && Route::has('article.show')) ? route('article.show', $article->slug) : null,
-                                'show' => Route::has('admin.articles.show') ? route('admin.articles.show', $article) : null,
+                                'edit' => Route::has('admin.articles.edit') ? route('admin.articles.edit', $article->slug) : null,
+                                'detail' => Route::has('admin.articles.show') ? route('admin.articles.show', $article->slug) : null,
                             ];
                     @endphp
                     <article wire:key="card-{{ $article->id }}" class="flex gap-3 p-4">
@@ -601,10 +633,12 @@ new #[Layout('layouts::admin')] class extends Component
             <div>
                 <a x-show="menu.a.view" :href="menu.a.view" target="_blank" rel="noopener noreferrer" role="menuitem"
                     class="block px-4 py-2 text-slate-700 hover:bg-slate-50">Lihat</a>
-                <a :href="menu.a.show" wire:navigate role="menuitem"
-                    class="block px-4 py-2 text-blue-500 hover:bg-slate-50">Show</a>
-                <a href="{{ '#' }}" wire:navigate role="menuitem"
+
+                <a x-show="menu.a.edit" :href="menu.a.edit" target="_blank" wire:navigate role="menuitem"
                     class="block px-4 py-2 text-[#1474bd] hover:bg-slate-50">Edit</a>
+
+                <a x-show="menu.a.detail" :href="menu.a.detail" target="_blank" wire:navigate role="menuitem"
+                    class="block px-4 py-2 text-blue-500 hover:bg-slate-50">Detail</a>
 
                 <button type="button" role="menuitem" x-show="menu.a.status === 'published'" @click="$wire.setStatus(menu.a.id, 'archived')"
                     class="block w-full px-4 py-2 text-left text-amber-600 hover:bg-slate-50">Arsipkan</button>

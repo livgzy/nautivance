@@ -17,6 +17,7 @@ return new class extends Migration
             $table->foreignId('user_id')->nullable()->constrained()->nullOnDelete();
             $table->string('title');
             $table->string('slug')->unique();
+            $table->json('field_values')->nullable();
             $table->string('excerpt', 300);
             $table->enum('status', ['draft', 'published', 'archived'])->default('draft');
             $table->longText('content');

@@ -11,13 +11,13 @@ return new class extends Migration
      */
     public function up(): void
     {
-        Schema::create('article_guides', function (Blueprint $table) {
-            // $table->id();
-            $table->foreignId('article_id')->primary()->constrained()->cascadeOnDelete();
-            $table->string('certificate_code')->nullable(); // mis. "STCW", "BST", "COC"
-            $table->string('applicable_rank')->nullable();  // mis. "Deck Officer", "Engine Officer"
-            $table->timestamps();
-        });
+        // Schema::create('article_guides', function (Blueprint $table) {
+        //     // $table->id();
+        //     $table->foreignId('article_id')->primary()->constrained()->cascadeOnDelete();
+        //     $table->string('certificate_code')->nullable(); // mis. "STCW", "BST", "COC"
+        //     $table->string('applicable_rank')->nullable();  // mis. "Deck Officer", "Engine Officer"
+        //     $table->timestamps();
+        // });
     }
 
     /**
