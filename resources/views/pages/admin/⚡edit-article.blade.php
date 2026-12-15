@@ -3,6 +3,7 @@
 use App\Models\Article;
 use App\Models\Category;
 use App\Support\CategoryFieldSchema;
+use App\Support\EditorImages;
 use App\Support\HtmlCleaner;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
@@ -52,6 +53,7 @@ new #[Layout('layouts::admin')] #[Title('Edit Artikel')] class extends Component
     // ---- field tambahan: nama & jenis diatur di halaman Kategori, di sini hanya nilainya
     public array $customValues = []; // customValues[key] = isi
     public array $uploads = [];      // uploads[key] = file baru (field berjenis file)
+    public array $editorImages = []; // editorImages[id] = gambar dari editor, ditahan sampai artikel disimpan
     public array $clearFiles = [];   // clearFiles[key] = true -> file lama dihapus (hanya field tidak wajib)
 
     // Dicek di SETIAP request Livewire (simpan, upload, ganti kategori, dst), bukan hanya saat halaman dibuka.
@@ -173,6 +175,27 @@ new #[Layout('layouts::admin')] #[Title('Edit Artikel')] class extends Component
     }
 
     // $key = key field. Hanya field berjenis file milik kategori terpilih yang diterima.
+    // Gambar dari editor: ditahan sebagai upload sementara, baru disimpan permanen saat artikel disimpan.
+    public function updatedEditorImages($value, $key): void
+    {
+        $key = strtolower((string) $key);
+
+        if (! EditorImages::validId($key)) {
+            $this->editorImages = [];
+
+            return;
+        }
+
+        try {
+            $this->validateOnly("editorImages.$key", ["editorImages.$key" => EditorImages::RULES], ["editorImages.$key.image" => 'File harus berupa gambar.', "editorImages.$key.mimes" => 'Gambar harus JPG, PNG, WebP, atau GIF.', "editorImages.$key.max" => 'Ukuran gambar maksimal 2 MB.']);
+        } catch (ValidationException $e) {
+            unset($this->editorImages[$key]);
+            $this->resetErrorBag("editorImages.$key");
+            $this->addError('content', 'Gambar ditolak: ' . collect($e->errors())->flatten()->first());
+            $this->dispatch('editor-image-rejected', id: $key);
+        }
+    }
+
     public function updatedUploads($value, $key): void
     {
         $key = (string) $key;
@@ -251,8 +274,18 @@ new #[Layout('layouts::admin')] #[Title('Edit Artikel')] class extends Component
 
         $this->validate();
 
+        // Gambar baru di editor masih berupa alamat sementara (blob:). Ganti dengan alamat permanen sekarang;
+        // filenya baru ditulis ke storage di dalam transaksi di bawah.
+        [$html, $imagePlan, $imagesMissing] = EditorImages::resolve($this->content, $this->editorImages);
+
+        if ($imagesMissing) {
+            $this->addError('content', 'Ada gambar yang belum selesai diunggah atau tidak valid. Tunggu sebentar, atau hapus gambar itu lalu sisipkan lagi.');
+
+            return;
+        }
+
         // Bersihkan HTML dari editor (buang script, handler on*, javascript:, dst) sebelum disimpan.
-        $clean = HtmlCleaner::clean($this->content);
+        $clean = HtmlCleaner::clean($html);
 
         if (trim(strip_tags($clean, '<img>')) === '') {
             $this->addError('content', 'Isi artikel tidak boleh kosong.');
@@ -267,7 +300,7 @@ new #[Layout('layouts::admin')] #[Title('Edit Artikel')] class extends Component
         $stale = false;
 
         try {
-            DB::transaction(function () use ($clean, $category, $defs, &$newFiles, &$trash, &$stale) {
+            DB::transaction(function () use ($clean, $category, $defs, $imagePlan, &$newFiles, &$trash, &$stale) {
                 // Kunci baris artikel supaya dua admin tidak menyimpan bersamaan.
                 $article = Article::whereKey($this->article->id)->lockForUpdate()->firstOrFail();
 
@@ -278,6 +311,9 @@ new #[Layout('layouts::admin')] #[Title('Edit Artikel')] class extends Component
                 }
 
                 $id = $article->id;
+
+                // Gambar baru dari editor: baru sekarang ditulis ke storage.
+                EditorImages::store($imagePlan, $newFiles);
 
                 // Thumbnail: ganti, hapus, atau biarkan.
                 $thumb = $article->thumbnail;
@@ -381,9 +417,7 @@ new #[Layout('layouts::admin')] #[Title('Edit Artikel')] class extends Component
 
         session()->flash('status', 'Artikel diperbarui.');
 
-        return Route::has('admin.articles.show')
-            ? $this->redirectRoute('admin.articles.show', $this->article, navigate: true)
-            : $this->redirectRoute('admin.articles.index', navigate: true);
+        return $this->redirectRoute('admin.articles.index', navigate: true);
     }
 
     // ---------- Internal ----------
@@ -404,7 +438,7 @@ new #[Layout('layouts::admin')] #[Title('Edit Artikel')] class extends Component
         }
     }
 
-    // Hanya menghapus file di folder thumbnails/ dan resources/ pada disk publik.
+    // Hanya menghapus file di folder thumbnails/, resources/, dan media/ pada disk publik.
     // Menerima path ("thumbnails/x.jpg"), "/storage/thumbnails/x.jpg", atau URL penuh milik situs ini; URL luar diabaikan.
     private function discard(array $paths): void
     {
@@ -430,7 +464,7 @@ new #[Layout('layouts::admin')] #[Title('Edit Artikel')] class extends Component
 
             $path = preg_replace('#^/?storage/#', '', ltrim(rawurldecode($path), '/'));
 
-            if (str_starts_with($path, 'thumbnails/') || str_starts_with($path, 'resources/')) {
+            if (str_starts_with($path, 'thumbnails/') || str_starts_with($path, 'resources/') || str_starts_with($path, 'media/')) {
                 Storage::disk('public')->delete($path);
             }
         }
@@ -475,13 +509,11 @@ new #[Layout('layouts::admin')] #[Title('Edit Artikel')] class extends Component
     };
 
     $currentThumb = $thumb($article->thumbnail);
-    $cancelUrl = Route::has('admin.articles.show') ? route('admin.articles.show', $article)
-        : (Route::has('admin.articles.index') ? route('admin.articles.index') : '#');
 @endphp
 
 <div class="max-w-3xl space-y-6">
     <div>
-        <a href="{{ $cancelUrl }}" wire:navigate class="text-sm font-semibold text-[#0a3768] hover:underline">&larr; Kembali</a>
+        <a href="{{ route('admin.articles.index') }}" wire:navigate class="text-sm font-semibold text-[#0a3768] hover:underline">&larr; Kembali</a>
         <h1 class="mt-2 font-serif text-2xl font-bold text-[#10243a]">Edit Artikel</h1>
         <p class="break-words text-sm text-slate-500">
             {{ $article->title }} · diperbarui {{ $article->updated_at?->diffForHumans() ?? '—' }}
@@ -679,8 +711,8 @@ new #[Layout('layouts::admin')] #[Title('Edit Artikel')] class extends Component
         </div>
 
         <div class="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center">
-            <a href="{{ $cancelUrl }}" wire:navigate class="rounded-lg border border-slate-200 px-5 py-2.5 text-center text-sm font-semibold text-slate-600 hover:bg-slate-50 sm:border-0 sm:px-2 sm:hover:bg-transparent sm:hover:underline">Batal</a>
-            <button type="submit" wire:loading.attr="disabled" wire:target="save,thumbnail,uploads"
+            <a href="{{ route('admin.articles.index') }}" wire:navigate class="rounded-lg border border-slate-200 px-5 py-2.5 text-center text-sm font-semibold text-slate-600 hover:bg-slate-50 sm:border-0 sm:px-2 sm:hover:bg-transparent sm:hover:underline">Batal</a>
+            <button type="submit" wire:loading.attr="disabled" wire:target="save,thumbnail,uploads,editorImages"
                 class="rounded-lg bg-[#0a3768] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#06254a] disabled:opacity-60 sm:ml-auto">
                 <span wire:loading.remove wire:target="save">Simpan Perubahan</span>
                 <span wire:loading wire:target="save">Menyimpan...</span>

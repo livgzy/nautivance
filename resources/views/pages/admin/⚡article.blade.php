@@ -19,7 +19,7 @@ new #[Layout('layouts::admin')] class extends Component
     use WithPagination;
 
     private const STATUSES = ['draft', 'published', 'archived'];
-    private const SORTABLE = ['title', 'status', 'published_at', 'created_at'];
+    private const SORTABLE = ['title', 'published_at', 'created_at'];
 
     // Pilihan dropdown "Status": tiga status asli + "featured" (filter artikel unggulan).
     private const STATUS_FILTERS = ['draft', 'published', 'archived', 'featured'];
@@ -106,13 +106,19 @@ new #[Layout('layouts::admin')] class extends Component
         abort_unless(in_array($status, self::STATUSES, true), 422);
 
         $article = Article::findOrFail($id);
-        $article->status = $status;
 
-        if($status === 'draft' && $article->status === 'published') {
+        // Artikel yang sudah terbit tidak dikembalikan ke draft (draft = belum punya tanggal terbit).
+        // Dicek SEBELUM status ditimpa; untuk menarik artikel dari publik gunakan "Arsipkan".
+        if ($status === 'draft' && $article->status === 'published') {
+            $this->dispatch('notify', message: 'Artikel yang sudah terbit tidak bisa dikembalikan ke draft. Gunakan Arsipkan.', type: 'error');
+
             return;
         }
 
-        if ($status === 'published' && !$article->published_at) {
+        $article->status = $status;
+
+        // Tanggal terbit otomatis: diisi saat pertama kali terbit, dan tidak berubah lagi sesudahnya.
+        if ($status === 'published' && ! $article->published_at) {
             $article->published_at = now();
         }
 
@@ -208,6 +214,7 @@ new #[Layout('layouts::admin')] class extends Component
         $title = $article->title;
         $thumbnail = $article->thumbnail;
         $files = $this->uploadedFiles($article); // dibaca sebelum baris terhapus
+        $images = $this->contentImages($article); // gambar di isi artikel (folder media/)
 
         // Nilai field tambahan ada di kolom articles.field_values, jadi ikut terhapus bersama barisnya.
         $article->delete();
@@ -217,6 +224,15 @@ new #[Layout('layouts::admin')] class extends Component
 
         foreach ($files as $file) {
             $this->deleteStoredFile($file);
+        }
+
+        // Gambar isi artikel dihapus hanya kalau tidak dipakai artikel lain.
+        foreach ($images as $image) {
+            $name = basename($image);
+
+            if (! Article::where('content', 'like', '%/storage/media/' . addcslashes($name, '\\%_') . '%')->exists()) {
+                $this->deleteStoredFile($image);
+            }
         }
 
         Log::info('Admin menghapus artikel', [
@@ -249,19 +265,47 @@ new #[Layout('layouts::admin')] class extends Component
         ));
     }
 
-    /** Hanya hapus file di storage publik. URL eksternal dan path mencurigakan diabaikan. */
+    /** Path gambar yang disisipkan di isi artikel lewat editor (disimpan di folder media/). */
+    private function contentImages(Article $article): array
+    {
+        if (! preg_match_all('#/storage/media/([A-Za-z0-9_-]{8,80}\.(?:jpe?g|png|gif|webp))#i', (string) $article->content, $m)) {
+            return [];
+        }
+
+        return array_values(array_unique(array_map(fn ($name) => 'media/' . $name, $m[1])));
+    }
+
+    /**
+     * Hanya hapus file di folder thumbnails/, resources/, dan media/ pada disk publik.
+     * Menerima path ("thumbnails/x.jpg"), "/storage/thumbnails/x.jpg", atau URL penuh milik situs ini
+     * (thumbnail dari form tersimpan sebagai URL penuh); URL luar dan path mencurigakan diabaikan.
+     */
     private function deleteStoredFile(?string $path): void
     {
-        if (blank($path)
-            || preg_match('#^[a-z][a-z0-9+.-]*:#i', $path)
-            || str_contains($path, '..')) {
+        if (blank($path) || str_contains(urldecode($path), '..')) {
             return;
         }
 
-        // Path bisa tersimpan sebagai "/storage/thumbnails/x.jpg"; disk 'public' butuh "thumbnails/x.jpg".
-        $path = preg_replace('#^/?storage/#', '', ltrim($path, '/'));
+        if (preg_match('#^[a-z][a-z0-9+.-]*:#i', $path)) {
+            $ownHosts = array_filter([
+                parse_url((string) config('app.url'), PHP_URL_HOST),
+                request()->getHost(),
+            ]);
+            $host = parse_url($path, PHP_URL_HOST);
 
-        Storage::disk('public')->delete($path);
+            if (! $host || ! in_array($host, $ownHosts, true)) {
+                return;
+            }
+
+            $path = (string) parse_url($path, PHP_URL_PATH);
+        }
+
+        // Disk 'public' butuh "thumbnails/x.jpg", bukan "/storage/thumbnails/x.jpg".
+        $path = preg_replace('#^/?storage/#', '', ltrim(rawurldecode($path), '/'));
+
+        if (str_starts_with($path, 'thumbnails/') || str_starts_with($path, 'resources/') || str_starts_with($path, 'media/')) {
+            Storage::disk('public')->delete($path);
+        }
     }
 
     /** URL gambar yang aman: http(s) atau path storage. Skema lain (javascript:, data:) ditolak. */
@@ -454,12 +498,7 @@ new #[Layout('layouts::admin')] class extends Component
                             </button>
                         </th>
                         <th scope="col" class="px-4 py-3 font-semibold">Kategori</th>
-                        <th scope="col" aria-sort="{{ $sortField === 'status' ? ($sortDirection === 'asc' ? 'ascending' : 'descending') : 'none' }}" class="px-4 py-3">
-                            <button type="button" wire:click="sortBy('status')" class="inline-flex items-center gap-1 font-semibold uppercase hover:text-[#1474bd]">
-                                Status
-                                @if($sortField === 'status')<span aria-hidden="true">{{ $sortDirection === 'asc' ? '▲' : '▼' }}</span>@endif
-                            </button>
-                        </th>
+                        <th scope="col" class="px-4 py-3 font-semibold">Status</th>
                         <th scope="col" aria-sort="{{ $sortField === 'published_at' ? ($sortDirection === 'asc' ? 'ascending' : 'descending') : 'none' }}" class="px-4 py-3">
                             <button type="button" wire:click="sortBy('published_at')" class="inline-flex items-center gap-1 font-semibold uppercase hover:text-[#1474bd]">
                                 Terbit
@@ -547,7 +586,6 @@ new #[Layout('layouts::admin')] class extends Component
                         'published_at:desc' => 'Terbit terbaru',
                         'title:asc' => 'Judul A–Z',
                         'title:desc' => 'Judul Z–A',
-                        'status:asc' => 'Status',
                     ] as $value => $text)
                         <option value="{{ $value }}" @selected($sortField . ':' . $sortDirection === $value)>{{ $text }}</option>
                     @endforeach
@@ -669,7 +707,7 @@ new #[Layout('layouts::admin')] class extends Component
             <div class="w-full max-w-md rounded-2xl bg-white p-6 shadow-xl">
                 <h2 id="delete-title" class="font-serif text-xl font-bold text-[#10243a]">Hapus artikel ini?</h2>
                 <p class="mt-2 text-sm text-slate-600">
-                    Artikel <strong class="text-[#10243a]">{{ $deleteTitle }}</strong> akan dihapus permanen beserta data
+                    Artikel <strong class="text-[#10243a]">{{ $deleteTitle }}</strong> akan dihapus permanen beserta gambar dan data
                     tambahannya. Tindakan ini tidak bisa dibatalkan.
                 </p>
 

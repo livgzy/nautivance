@@ -3,8 +3,8 @@
 use App\Models\Article;
 use App\Models\Category;
 use App\Support\CategoryFieldSchema;
+use App\Support\EditorImages;
 use App\Support\HtmlCleaner;
-use Carbon\Carbon;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -29,7 +29,6 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Artikel')] c
     public string $slug = '';
     public string $excerpt = '';
     public string $content = '';
-    public string $publishedAt = '';
     public bool $slugTouched = false;
     public bool $featured = false;
     public $thumbnail = null;
@@ -38,6 +37,7 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Artikel')] c
     // Nama, jenis, dan wajib/tidaknya tiap field diatur di halaman Kategori; di sini hanya mengisi nilainya.
     public array $customValues = []; // customValues[key] = isi
     public array $uploads = [];      // uploads[key] = file untuk field berjenis file
+    public array $editorImages = []; // editorImages[id] = gambar dari editor, ditahan sampai artikel disimpan
 
     // Dicek di SETIAP request Livewire (termasuk upload & update field).
     public function boot(): void
@@ -96,6 +96,27 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Artikel')] c
         }
     }
 
+    // Gambar dari editor: ditahan sebagai upload sementara, baru disimpan permanen saat artikel disimpan.
+    public function updatedEditorImages($value, $key): void
+    {
+        $key = strtolower((string) $key);
+
+        if (! EditorImages::validId($key)) {
+            $this->editorImages = [];
+
+            return;
+        }
+
+        try {
+            $this->validateOnly("editorImages.$key", ["editorImages.$key" => EditorImages::RULES], ["editorImages.$key.image" => 'File harus berupa gambar.', "editorImages.$key.mimes" => 'Gambar harus JPG, PNG, WebP, atau GIF.', "editorImages.$key.max" => 'Ukuran gambar maksimal 2 MB.']);
+        } catch (ValidationException $e) {
+            unset($this->editorImages[$key]);
+            $this->resetErrorBag("editorImages.$key");
+            $this->addError('content', 'Gambar ditolak: ' . collect($e->errors())->flatten()->first());
+            $this->dispatch('editor-image-rejected', id: $key);
+        }
+    }
+
     // $key = key field. Hanya field berjenis file milik kategori terpilih yang diterima.
     public function updatedUploads($value, $key): void
     {
@@ -122,7 +143,7 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Artikel')] c
         return ['nullable', 'image', 'mimes:jpg,jpeg,png,webp', 'max:2048'];
     }
 
-    private function rules(): array
+    protected function rules(): array
     {
         return [
             'categoryId' => ['required', 'integer', Rule::exists('categories', 'id')],
@@ -130,14 +151,13 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Artikel')] c
             'slug' => ['required', 'string', 'max:255', 'regex:/^[a-z0-9]+(?:-[a-z0-9]+)*$/', Rule::unique('articles', 'slug')],
             'excerpt' => ['required', 'string', 'max:300'],
             'content' => ['required', 'string', 'max:200000'],
-            'publishedAt' => ['nullable', 'date'],
             'thumbnail' => $this->thumbnailRules(),
         ]
             + CategoryFieldSchema::rules($this->customDefs)
             + CategoryFieldSchema::fileRules($this->customDefs);
     }
 
-    private function messages(): array
+    protected function messages(): array
     {
         return [
             'slug.regex' => 'Slug hanya boleh huruf kecil, angka, dan tanda hubung.',
@@ -173,8 +193,18 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Artikel')] c
         // Unggulan hanya berlaku untuk artikel yang langsung diterbitkan.
         $makeFeatured = $this->featured && $status === 'published';
 
+        // Gambar baru di editor masih berupa alamat sementara (blob:). Ganti dengan alamat permanen sekarang;
+        // filenya baru ditulis ke storage di dalam transaksi di bawah.
+        [$html, $imagePlan, $imagesMissing] = EditorImages::resolve($this->content, $this->editorImages);
+
+        if ($imagesMissing) {
+            $this->addError('content', 'Ada gambar yang belum selesai diunggah atau tidak valid. Tunggu sebentar, atau hapus gambar itu lalu sisipkan lagi.');
+
+            return;
+        }
+
         // Bersihkan HTML di server; apa pun yang dikirim browser tidak dipercaya.
-        $content = HtmlCleaner::clean($this->content);
+        $content = HtmlCleaner::clean($html);
 
         if (trim(strip_tags($content, '<img>')) === '') {
             $this->addError('content', 'Isi artikel tidak boleh kosong.');
@@ -191,7 +221,9 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Artikel')] c
         $stored = []; // file yang sudah ditulis ke disk, dihapus lagi kalau transaksi gagal
 
         try {
-            $article = DB::transaction(function () use ($status, $content, $custom, $defs, $makeFeatured, &$stored) {
+            $article = DB::transaction(function () use ($status, $content, $custom, $defs, $makeFeatured, $imagePlan, &$stored) {
+                EditorImages::store($imagePlan, $stored);
+
                 $thumbUrl = null;
                 if ($this->thumbnail) {
                     $path = $this->thumbnail->store('thumbnails', 'public');
@@ -208,11 +240,6 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Artikel')] c
                     }
                 }
 
-                $publishedAt = $this->publishedAt !== '' ? Carbon::parse($this->publishedAt) : null;
-                if ($status === 'published' && ! $publishedAt) {
-                    $publishedAt = now();
-                }
-
                 $article = Article::create([
                     'category_id' => $this->categoryId,
                     'user_id' => auth()->id(),
@@ -222,7 +249,8 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Artikel')] c
                     'content' => $content,
                     'thumbnail' => $thumbUrl,
                     'status' => $status,
-                    'published_at' => $publishedAt,
+                    // Tanggal terbit otomatis: waktu saat artikel diterbitkan. Draft belum punya tanggal terbit.
+                    'published_at' => $status === 'published' ? now() : null,
                 ]);
 
                 if ($makeFeatured) {
@@ -411,12 +439,6 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Artikel')] c
                 </div>
 
                 <div>
-                    <label for="publishedAt" class="{{ $label }}">Tanggal terbit <span class="font-normal text-slate-400">(opsional)</span></label>
-                    <input id="publishedAt" type="datetime-local" wire:model="publishedAt" class="{{ $input }} border-slate-200">
-                    @error('publishedAt') <p role="alert" class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
-                </div>
-
-                <div>
                     <span class="{{ $label }}">Thumbnail</span>
                     <input type="file" wire:model="thumbnail" accept="image/jpeg,image/png,image/webp"
                         class="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:font-semibold hover:file:bg-slate-200">
@@ -439,12 +461,12 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Artikel')] c
                 </div>
 
                 <div class="flex flex-col gap-2 pt-1">
-                    <button type="button" wire:click="save('published')" wire:loading.attr="disabled" wire:target="save,thumbnail,uploads"
+                    <button type="button" wire:click="save('published')" wire:loading.attr="disabled" wire:target="save,thumbnail,uploads,editorImages"
                         class="rounded-lg bg-[#0a3768] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#06254a] transition disabled:opacity-60">
                         <span wire:loading.remove wire:target="save">Terbitkan</span>
                         <span wire:loading wire:target="save">Menyimpan...</span>
                     </button>
-                    <button type="button" wire:click="save('draft')" wire:loading.attr="disabled" wire:target="save,thumbnail,uploads"
+                    <button type="button" wire:click="save('draft')" wire:loading.attr="disabled" wire:target="save,thumbnail,uploads,editorImages"
                         class="rounded-lg border border-slate-300 px-5 py-2.5 text-sm font-semibold text-[#10243a] hover:bg-slate-50 transition disabled:opacity-60">
                         Simpan sebagai draft
                     </button>

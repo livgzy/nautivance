@@ -1,8 +1,7 @@
 <?php
 
 use App\Models\Article;
-use Illuminate\Support\Facades\Storage;
-use Illuminate\Support\Str;
+use App\Support\CategoryFieldSchema;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
@@ -69,25 +68,22 @@ new class extends Component
     public function with(): array
     {
         $article = $this->article;
-        $slug = $article->category->slug;
-        $detail = $article->detail();
 
-        $applyUrl = match ($slug) {
-            'jobs' => $this->safeUrl($detail?->apply_url),
-            'education' => $this->safeUrl($detail?->application_url),
-            default => null,
-        };
+        // Isian khusus kategori: nama & jenis field dari definisi kategori, nilainya dari articles.field_values.
+        // present() sudah membuang link/file yang tidak aman; teksnya tetap di-escape saat dirender.
+        $items = CategoryFieldSchema::present(
+            CategoryFieldSchema::for($article->category),
+            CategoryFieldSchema::values($article->getAttributes()['field_values'] ?? null),
+        );
 
-        $fileUrl = ($slug === 'resources' && $detail?->file_path)
-            ? Storage::disk('public')->url($detail->file_path)
-            : null;
+        $isAction = fn (array $i) => in_array($i['type'], ['url', 'file'], true);
 
         return [
             'contentHtml' => $this->sanitize($article->content),
             'thumbnailUrl' => $this->safeUrl($article->thumbnail, allowRelative: true),
-            'detail' => $detail,
-            'applyUrl' => $applyUrl,
-            'fileUrl' => $fileUrl,
+            // Field biasa tampil sebagai daftar info; field link dan file tampil sebagai tombol.
+            'infoFields' => array_values(array_filter($items, fn ($i) => ! $isAction($i))),
+            'actions' => array_values(array_filter($items, $isAction)),
             'related' => Article::query()
                 ->where('category_id', $article->category_id)
                 ->where('status', 'published')
@@ -136,52 +132,36 @@ new class extends Component
             <img src="{{ $thumbnailUrl }}" alt="{{ $article->title }}" class="w-full h-64 md:h-80 object-cover rounded-2xl mb-8">
         @endif
 
-        {{-- Info khusus per kategori --}}
-        @if($detail)
+        {{-- Info khusus kategori (field tambahan yang diatur admin di halaman Kategori) --}}
+        @if($infoFields !== [] || $actions !== [])
             <div class="rounded-xl border border-slate-200 bg-slate-50 p-5 mb-8">
-                <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
-                    @switch($article->category->slug)
-                        @case('jobs')
-                            <div><dt class="text-slate-500">Perusahaan</dt><dd class="font-semibold text-[#10243a]">{{ $detail->company_name }}</dd></div>
-                            @if($detail->location)<div><dt class="text-slate-500">Lokasi</dt><dd class="font-semibold text-[#10243a]">{{ $detail->location }}</dd></div>@endif
-                            @if($detail->salary_range)<div><dt class="text-slate-500">Kisaran Gaji</dt><dd class="font-semibold text-[#10243a]">{{ $detail->salary_range }}</dd></div>@endif
-                            @if($detail->job_type)<div><dt class="text-slate-500">Tipe</dt><dd class="font-semibold text-[#10243a]">{{ Str::headline($detail->job_type) }}</dd></div>@endif
-                            @break
-
-                        @case('education')
-                            <div><dt class="text-slate-500">Penyelenggara</dt><dd class="font-semibold text-[#10243a]">{{ $detail->provider }}</dd></div>
-                            <div><dt class="text-slate-500">Batas Pendaftaran</dt><dd class="font-semibold text-[#10243a]">{{ $detail->deadline->format('d M Y') }}</dd></div>
-                            @if($detail->funding_amount)<div><dt class="text-slate-500">Pendanaan</dt><dd class="font-semibold text-[#10243a]">{{ $detail->funding_amount }}</dd></div>@endif
-                            @break
-
-                        @case('guide')
-                            @if($detail->certificate_code)<div><dt class="text-slate-500">Sertifikat</dt><dd class="font-semibold text-[#10243a]">{{ $detail->certificate_code }}</dd></div>@endif
-                            @if($detail->applicable_rank)<div><dt class="text-slate-500">Berlaku untuk</dt><dd class="font-semibold text-[#10243a]">{{ $detail->applicable_rank }}</dd></div>@endif
-                            @break
-
-                        @case('career')
-                            @if($detail->career_stage)<div><dt class="text-slate-500">Tahap Karier</dt><dd class="font-semibold text-[#10243a]">{{ Str::upper(str_replace('_', ' ', $detail->career_stage)) }}</dd></div>@endif
-                            @if($detail->topic)<div><dt class="text-slate-500">Topik</dt><dd class="font-semibold text-[#10243a]">{{ $detail->topic }}</dd></div>@endif
-                            @break
-
-                        @case('resources')
-                            @if($detail->file_type)<div><dt class="text-slate-500">Format File</dt><dd class="font-semibold text-[#10243a]">{{ Str::upper($detail->file_type) }}</dd></div>@endif
-                            @break
-                    @endswitch
-                </dl>
-
-                @if($applyUrl)
-                    <a href="{{ $applyUrl }}" target="_blank" rel="noopener noreferrer nofollow"
-                       class="mt-5 inline-block rounded-lg bg-[#d7a72b] px-5 py-3 text-sm font-extrabold text-[#10243a] hover:brightness-95 transition">
-                        {{ $article->category->slug === 'jobs' ? 'Lamar Sekarang' : 'Daftar / Info Resmi' }} &rarr;
-                    </a>
+                @if($infoFields !== [])
+                    <dl class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-3 text-sm">
+                        @foreach($infoFields as $field)
+                            <div @class(['sm:col-span-2' => $field['wide']])>
+                                <dt class="text-slate-500">{{ $field['label'] }}</dt>
+                                <dd @class(['text-[#10243a]', 'font-semibold' => ! $field['wide'], 'whitespace-pre-line' => $field['wide']])>{{ $field['value'] }}</dd>
+                            </div>
+                        @endforeach
+                    </dl>
                 @endif
 
-                @if($fileUrl)
-                    <a href="{{ $fileUrl }}" download
-                       class="mt-5 inline-block rounded-lg bg-[#0a3768] px-5 py-3 text-sm font-bold text-white hover:bg-[#06254a] transition">
-                        Unduh File
-                    </a>
+                @if($actions !== [])
+                    <div @class(['flex flex-wrap gap-3', 'mt-5' => $infoFields !== []])>
+                        @foreach($actions as $action)
+                            @if($action['type'] === 'url')
+                                <a href="{{ $action['url'] }}" target="_blank" rel="noopener noreferrer nofollow"
+                                   class="inline-block rounded-lg bg-[#d7a72b] px-5 py-3 text-sm font-extrabold text-[#10243a] hover:brightness-95 transition">
+                                    {{ $action['label'] }} &rarr;
+                                </a>
+                            @else
+                                <a href="{{ $action['url'] }}" download
+                                   class="inline-block rounded-lg bg-[#0a3768] px-5 py-3 text-sm font-bold text-white hover:bg-[#06254a] transition">
+                                    {{ $action['label'] }}@if($action['value'] !== '') ({{ $action['value'] }})@endif
+                                </a>
+                            @endif
+                        @endforeach
+                    </div>
                 @endif
             </div>
         @endif

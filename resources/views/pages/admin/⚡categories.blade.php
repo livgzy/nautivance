@@ -37,7 +37,7 @@ new #[Layout('layouts::admin')] #[Title('Kategori')] class extends Component
     public bool $featured = false;
 
     // Definisi field tambahan artikel untuk kategori ini (disimpan di categories.field_schema).
-    // Satu baris: uid (hanya untuk tampilan), id (kosong = field baru), key, label, type, required, options, help, keyTouched.
+    // Satu baris: uid (hanya untuk tampilan), id (kosong = field baru), key (dibuat otomatis, tidak diketik admin), label, type, required, options, help.
     public array $fields = [];
 
     // Jumlah artikel yang sudah mengisi tiap field: id field => jumlah. Hanya untuk peringatan; tidak dipercaya server.
@@ -66,24 +66,6 @@ new #[Layout('layouts::admin')] #[Title('Kategori')] class extends Component
     public function updatedSlug(): void
     {
         $this->slugTouched = true;
-    }
-
-    // $key berbentuk "2.label". Key field baru ikut dibuat otomatis dari label sampai admin mengubahnya sendiri.
-    public function updatedFields($value, $key): void
-    {
-        [$i, $prop] = array_pad(explode('.', (string) $key, 2), 2, null);
-
-        if (! isset($this->fields[$i]) || ! is_array($this->fields[$i])) {
-            return;
-        }
-
-        if ($prop === 'key') {
-            $this->fields[$i]['keyTouched'] = true;
-        }
-
-        if ($prop === 'label' && ($this->fields[$i]['id'] ?? '') === '' && empty($this->fields[$i]['keyTouched'])) {
-            $this->fields[$i]['key'] = CategoryFieldSchema::makeKey(is_scalar($value) ? (string) $value : '');
-        }
     }
 
     // Kolom categories.field_schema dan articles.field_values sudah ada di database?
@@ -146,7 +128,6 @@ new #[Layout('layouts::admin')] #[Title('Kategori')] class extends Component
             'required' => $d['required'],
             'options' => implode("\n", $d['options'] ?? []),
             'help' => $d['help'] ?? '',
-            'keyTouched' => true,
         ], $defs);
 
         $this->usage = $this->countUsage($category->id, $defs);
@@ -373,18 +354,19 @@ new #[Layout('layouts::admin')] #[Title('Kategori')] class extends Component
             'required' => false,
             'options' => '',
             'help' => '',
-            'keyTouched' => false,
         ];
     }
 
-    // Merapikan isi $fields yang datang dari browser. Field lama dikenali lewat id dan jenisnya selalu diambil
-    // dari database (jenis tidak bisa diubah); id yang tidak dikenal ditolak.
+    // Merapikan isi $fields yang datang dari browser. Field lama dikenali lewat id: jenis dan key-nya selalu diambil
+    // dari database (tidak bisa diubah dari browser); id yang tidak dikenal ditolak.
+    // Key field baru dibuat dari labelnya, dan diberi akhiran _2, _3, ... kalau bentrok dengan key lain.
     private function normalizeFields(?Category $editing): void
     {
         $str = fn ($v) => is_scalar($v) ? (string) $v : '';
 
-        $types = $editing ? array_column(CategoryFieldSchema::for($editing), 'type', 'id') : [];
+        $saved = $editing ? array_column(CategoryFieldSchema::for($editing), null, 'id') : [];
         $usedIds = [];
+        $taken = [];   // key yang sudah dipakai field yang dipertahankan
         $rows = [];
 
         foreach ($this->fields as $f) {
@@ -392,50 +374,54 @@ new #[Layout('layouts::admin')] #[Title('Kategori')] class extends Component
 
             $id = $str($f['id'] ?? '');
             $type = $str($f['type'] ?? 'text');
+            $key = '';
 
             if ($id !== '') {
-                abort_unless(isset($types[$id]) && ! isset($usedIds[$id]), 422);
+                abort_unless(isset($saved[$id]) && ! isset($usedIds[$id]), 422);
                 $usedIds[$id] = true;
-                $type = $types[$id];
-            }
-
-            $label = trim($str($f['label'] ?? ''));
-            $key = Str::lower(trim($str($f['key'] ?? '')));
-
-            if ($key === '') {
-                $key = CategoryFieldSchema::makeKey($label);
+                $type = $saved[$id]['type'];
+                $key = $saved[$id]['key'];
+                $taken[$key] = true;
             }
 
             $rows[] = [
                 'uid' => $str($f['uid'] ?? '') ?: Str::random(8),
                 'id' => $id,
                 'key' => $key,
-                'label' => $label,
+                'label' => trim($str($f['label'] ?? '')),
                 'type' => $type,
                 'required' => (bool) ($f['required'] ?? false),
                 'options' => $str($f['options'] ?? ''),
                 'help' => trim($str($f['help'] ?? '')),
-                'keyTouched' => (bool) ($f['keyTouched'] ?? false),
             ];
         }
+
+        // Key untuk field baru, setelah semua key field lama diketahui.
+        foreach ($rows as &$row) {
+            if ($row['key'] !== '') {
+                continue;
+            }
+
+            $base = CategoryFieldSchema::makeKey($row['label']) ?: 'field';
+            $key = $base;
+
+            for ($n = 2; isset($taken[$key]); $n++) {
+                $suffix = '_' . $n;
+                $key = substr($base, 0, 50 - strlen($suffix)) . $suffix;
+            }
+
+            $taken[$key] = true;
+            $row['key'] = $key;
+        }
+        unset($row);
 
         $this->fields = $rows;
     }
 
-    // Pemeriksaan yang tidak bisa dilakukan aturan biasa: key ganda dan daftar pilihan.
+    // Pemeriksaan yang tidak bisa dilakukan aturan biasa: daftar pilihan untuk field berjenis pilihan.
     private function fieldsAreConsistent(): bool
     {
-        $seen = [];
-
         foreach ($this->fields as $i => $f) {
-            if (isset($seen[$f['key']])) {
-                $this->addError("fields.$i.key", "Key '{$f['key']}' dipakai dua kali.");
-
-                return false;
-            }
-
-            $seen[$f['key']] = true;
-
             if ($f['type'] !== 'select') {
                 continue;
             }
@@ -510,44 +496,39 @@ new #[Layout('layouts::admin')] #[Title('Kategori')] class extends Component
         ]);
     }
 
-    // Isi lama di artikel ikut disesuaikan: key yang diganti namanya dipindahkan, field yang dihapus dibuang.
+    // Field yang dihapus: isinya di artikel dibuang. Key field tidak pernah berubah, jadi tidak ada isi yang dipindah.
     // Key yang tidak termasuk definisi mana pun dibiarkan (nanti terbaca kalau admin membuat field dengan key yang sama).
     // File milik field berjenis file yang dihapus dikumpulkan di $trash (path di disk publik).
     private function migrateValues(int $categoryId, array $persisted, array $new, array &$trash): void
     {
         $newById = array_column($new, null, 'id');
-        $oldKeys = array_column($persisted, 'key');
-        $map = []; // key lama => key baru, hanya untuk field yang masih ada
-
-        foreach ($persisted as $p) {
-            if (isset($newById[$p['id']])) {
-                $map[$p['key']] = $newById[$p['id']]['key'];
-            }
-        }
-
-        // Key field berjenis file yang dihapus: path file-nya ikut dibuang.
+        $removed = [];
         $removedFileKeys = [];
 
         foreach ($persisted as $p) {
-            if ($p['type'] === 'file' && ! isset($newById[$p['id']])) {
-                $removedFileKeys[] = $p['key'];
+            if (! isset($newById[$p['id']])) {
+                $removed[] = $p['key'];
+
+                if ($p['type'] === 'file') {
+                    $removedFileKeys[] = $p['key'];
+                }
             }
         }
 
-        $renamed = array_filter($map, fn ($newKey, $oldKey) => $newKey !== $oldKey, ARRAY_FILTER_USE_BOTH);
-
-        if ($renamed === [] && count($map) === count($persisted)) {
-            return; // tidak ada key yang berubah atau dihapus
+        if ($removed === []) {
+            return; // tidak ada field yang dihapus
         }
+
+        $drop = array_flip($removed);
 
         DB::table('articles')
             ->where('category_id', $categoryId)
             ->select('id', 'field_values')
-            ->chunkById(200, function ($rows) use ($oldKeys, $map, $removedFileKeys, &$trash) {
+            ->chunkById(200, function ($rows) use ($drop, $removedFileKeys, &$trash) {
                 foreach ($rows as $r) {
                     $values = CategoryFieldSchema::values($r->field_values);
 
-                    if ($values === []) {
+                    if (array_intersect_key($values, $drop) === []) {
                         continue;
                     }
 
@@ -557,30 +538,13 @@ new #[Layout('layouts::admin')] #[Title('Kategori')] class extends Component
                         }
                     }
 
-                    $out = [];
+                    $out = array_diff_key($values, $drop);
 
-                    foreach ($values as $k => $v) {
-                        if (! in_array($k, $oldKeys, true)) {
-                            $out[$k] = $v;
-                        }
-                    }
-
-                    // Semua key baru dibaca dari nilai LAMA, jadi tukar nama (a->b, b->a) tidak saling menimpa.
-                    foreach ($map as $oldKey => $newKey) {
-                        if (array_key_exists($oldKey, $values)) {
-                            $out[$newKey] = $values[$oldKey];
-                        }
-                    }
-
-                    $encoded = $out === [] ? null : json_encode($out, JSON_UNESCAPED_UNICODE);
-
-                    if ($encoded !== json_encode($values, JSON_UNESCAPED_UNICODE)) {
-                        // updated_at ikut naik supaya form edit yang sedang terbuka menolak simpan dengan data usang.
-                        DB::table('articles')->where('id', $r->id)->update([
-                            'field_values' => $encoded,
-                            'updated_at' => now(),
-                        ]);
-                    }
+                    // updated_at ikut naik supaya form edit yang sedang terbuka menolak simpan dengan data usang.
+                    DB::table('articles')->where('id', $r->id)->update([
+                        'field_values' => $out === [] ? null : json_encode($out, JSON_UNESCAPED_UNICODE),
+                        'updated_at' => now(),
+                    ]);
                 }
             }, 'id');
     }
@@ -758,42 +722,39 @@ new #[Layout('layouts::admin')] #[Title('Kategori')] class extends Component
                                 </div>
                             </div>
 
-                            <div class="grid gap-3 sm:grid-cols-2">
+                            {{-- Baris 1: label dan jenis isian --}}
+                            <div class="grid gap-3 sm:grid-cols-[minmax(0,1fr)_13rem]">
                                 <div>
-                                    <label for="f-label-{{ $f['uid'] }}" class="{{ $fieldLabel }}">Label (yang tampil di form)</label>
-                                    <input id="f-label-{{ $f['uid'] }}" type="text" wire:model.live.debounce.300ms="fields.{{ $i }}.label" maxlength="100" placeholder="Tanggal acara"
+                                    <label for="f-label-{{ $f['uid'] }}" class="{{ $fieldLabel }}">Label</label>
+                                    <input id="f-label-{{ $f['uid'] }}" type="text" wire:model.live.debounce.300ms="fields.{{ $i }}.label" maxlength="100" placeholder="Contoh: Tanggal acara"
                                         class="{{ $fieldInput }} @error("fields.$i.label") border-red-400 @enderror">
                                     @error("fields.$i.label") <p role="alert" class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                                </div>
-
-                                <div>
-                                    <label for="f-key-{{ $f['uid'] }}" class="{{ $fieldLabel }}">Key (nama kolom)</label>
-                                    <input id="f-key-{{ $f['uid'] }}" type="text" wire:model.live.debounce.300ms="fields.{{ $i }}.key" maxlength="50" placeholder="tanggal_acara" autocapitalize="none" spellcheck="false"
-                                        class="{{ $fieldInput }} font-mono @error("fields.$i.key") border-red-400 @enderror">
                                     @error("fields.$i.key") <p role="alert" class="mt-1 text-xs text-red-600">{{ $message }}</p> @enderror
-                                    @if($isSaved)
-                                        <p class="mt-1 text-xs text-slate-400">Mengubah key memindahkan isi lama di artikel ke key baru.</p>
-                                    @endif
                                 </div>
 
                                 <div>
                                     <label for="f-type-{{ $f['uid'] }}" class="{{ $fieldLabel }}">Jenis isian</label>
-                                    <select id="f-type-{{ $f['uid'] }}" wire:model.live="fields.{{ $i }}.type" @disabled($isSaved) class="{{ $fieldInput }} disabled:bg-slate-100 disabled:text-slate-500">
+                                    <select id="f-type-{{ $f['uid'] }}" wire:model.live="fields.{{ $i }}.type" @disabled($isSaved)
+                                        class="{{ $fieldInput }} disabled:cursor-not-allowed disabled:bg-slate-100 disabled:text-slate-500">
                                         @foreach(\App\Support\CategoryFieldSchema::TYPES as $value => $text)
                                             <option value="{{ $value }}">{{ $text }}</option>
                                         @endforeach
                                     </select>
-                                    @if($isSaved)
-                                        <p class="mt-1 text-xs text-slate-400">Jenis tidak bisa diubah. Hapus lalu buat field baru kalau perlu.</p>
-                                    @endif
                                 </div>
+                            </div>
 
-                                <div class="flex items-end pb-2">
-                                    <label class="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
-                                        <input type="checkbox" wire:model="fields.{{ $i }}.required" class="size-4 rounded border-slate-300 text-[#0a3768] focus:ring-[#d7a72b]">
-                                        Wajib diisi
-                                    </label>
-                                </div>
+                            {{-- Baris 2: wajib diisi, dan info kolom untuk field yang sudah tersimpan --}}
+                            <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                                <label class="flex cursor-pointer items-center gap-2 text-sm text-slate-700">
+                                    <input type="checkbox" wire:model="fields.{{ $i }}.required" class="size-4 rounded border-slate-300 text-[#0a3768] focus:ring-[#d7a72b]">
+                                    Wajib diisi
+                                </label>
+
+                                @if($isSaved)
+                                    <p class="text-xs text-slate-400" title="Nama kolom dan jenis isian tidak bisa diubah setelah field disimpan.">
+                                        Nama kolom <code class="rounded bg-white px-1.5 py-0.5 font-mono text-slate-500">{{ $f['key'] }}</code> &middot; jenis terkunci
+                                    </p>
+                                @endif
                             </div>
 
                             @if(($f['type'] ?? '') === 'file')
@@ -837,7 +798,7 @@ new #[Layout('layouts::admin')] #[Title('Kategori')] class extends Component
                         <span class="text-xs tabular-nums text-slate-400">{{ count($fields) }}/{{ \App\Support\CategoryFieldSchema::MAX_FIELDS }}</span>
                     </div>
 
-                    <p class="text-xs text-slate-400">Perubahan baru berlaku setelah menekan Simpan. Menghapus field atau mengganti key juga mengubah isi di artikel yang sudah ada.</p>
+                    <p class="text-xs text-slate-400">Perubahan baru berlaku setelah menekan Simpan. Menghapus field juga menghapus isinya di artikel yang sudah ada.</p>
                 @endif
             </section>
 

@@ -24,7 +24,10 @@ class MediaUploadController extends Controller
         $path = $request->file('image')->store('media', 'public');
  
         Log::info('admin.media.uploaded', ['admin_id' => $request->user()->id, 'path' => $path, 'ip' => $request->ip()]);
- 
-        return response()->json(['url' => Storage::disk('public')->url($path)]);
+        
+
+        /** @var \Illuminate\Filesystem\FilesystemAdapter $disk */
+        $disk = Storage::disk('public');
+        return response()->json(['url' => $disk->url($path)]);
     }
 }

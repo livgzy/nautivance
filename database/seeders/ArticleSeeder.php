@@ -40,7 +40,7 @@ class ArticleSeeder extends Seeder
 
         <p>Untuk referensi lebih lanjut, kunjungi <a href="https://www.imo.org" target="_blank" rel="noopener">situs resmi IMO</a>, atau unduh dokumen pendukungnya di bawah ini:</p>
 
-        <p><a href="/storage/documents/contoh-dokumen.pdf" target="_blank" rel="noopener" class="doc-link">📄 {$docLabel}</a></p>
+        <!-- <p><a href="/storage/documents/contoh-dokumen.pdf" target="_blank" rel="noopener">📄 {$docLabel}</a></p> -->
         HTML;
     }
 

@@ -6,6 +6,7 @@ use App\Models\Category;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -247,6 +248,59 @@ final class CategoryFieldSchema
         }
 
         return $names;
+    }
+
+    // Field yang terisi untuk ditampilkan di halaman publik/detail, urut sesuai definisi kategori.
+    // Item: key, label, type, value (teks, tetap harus di-escape saat dirender), url (hanya jenis url/file, sudah divalidasi), wide.
+    // Link dengan skema selain http/https dan path file yang mencurigakan dibuang.
+    public static function present(array $defs, array $values): array
+    {
+        $out = [];
+
+        foreach ($defs as $d) {
+            $v = $values[$d['key']] ?? null;
+
+            if (! is_scalar($v) || trim((string) $v) === '') {
+                continue;
+            }
+
+            $v = trim((string) $v);
+            $item = ['key' => $d['key'], 'label' => $d['label'], 'type' => $d['type'], 'value' => $v, 'url' => null, 'wide' => false];
+
+            switch ($d['type']) {
+                case 'url':
+                    if (! preg_match('#^https?://#i', $v) || ! filter_var($v, FILTER_VALIDATE_URL)) {
+                        continue 2;
+                    }
+
+                    $item['url'] = $v;
+                    break;
+
+                case 'file':
+                    if (! preg_match('#^resources/[A-Za-z0-9._/ -]+$#', $v) || str_contains($v, '..')) {
+                        continue 2;
+                    }
+
+                    /** @var \Illuminate\Filesystem\FilesystemAdapter $disk */
+                    $disk = Storage::disk('public');
+                    $item['url'] = $disk->url($v);
+                    $item['value'] = strtoupper(pathinfo($v, PATHINFO_EXTENSION));
+                    break;
+
+                case 'date':
+                    $date = \DateTimeImmutable::createFromFormat('!Y-m-d', $v);
+                    $item['value'] = $date ? $date->format('d M Y') : $v;
+                    break;
+
+                case 'textarea':
+                    $item['wide'] = true;
+                    break;
+            }
+
+            $out[] = $item;
+        }
+
+        return $out;
     }
 
     // Hanya key yang ada di definisi yang diambil (key lain dari browser diabaikan); nilai kosong dibuang.

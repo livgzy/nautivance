@@ -178,7 +178,7 @@ new class extends Component
                     @foreach($articles as $article)
 
                         <a
-                            href=""
+                            href="{{ route('article.show', $article->slug) }}"
                             wire:navigate
                             class="group flex flex-col sm:flex-row gap-4 sm:gap-5 bg-slate-50 rounded-xl p-3 sm:p-4 hover:shadow-md transition"
                         >
