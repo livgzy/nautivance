@@ -16,8 +16,8 @@
             #nprogress .bar { background: #d7a72b !important; }
         </style>
         
-        <link href="https://cdn.quilljs.com/1.3.6/quill.snow.css" rel="stylesheet">
-        @vite(['resources/css/app.css', 'resources/js/app.js'])
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css">
+        <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/quill-table-better@1.2.3/dist/quill-table-better.css">        @vite(['resources/css/app.css', 'resources/js/app.js'])
         @livewireStyles
     </head>
     <body class="bg-slate-100 text-[#10243a] antialiased">
@@ -210,6 +210,7 @@
             <span x-text="message"></span>
         </div>
         @livewireScripts
-        <script src="https://cdn.quilljs.com/1.3.6/quill.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
+        <script src="https://cdn.jsdelivr.net/npm/quill-table-better@1.2.3/dist/quill-table-better.js"></script>
     </body>
 </html>

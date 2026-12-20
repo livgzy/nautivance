@@ -10,11 +10,14 @@ class HtmlCleaner
     public static function clean(string $html): string
     {
         $config = (new HtmlSanitizerConfig())
-            ->allowSafeElements()                       // p, strong, em, ul, li, a, img, blockquote, dll. (tanpa script/iframe/form)
-            ->allowLinkSchemes(['https', 'http', 'mailto'])   // blok javascript:, data:
+            ->allowSafeElements()
+            ->allowLinkSchemes(['https', 'http', 'mailto'])
             ->allowMediaSchemes(['https', 'http'])
             ->allowRelativeLinks(false)
-            ->allowRelativeMedias(true)                 // gambar hasil upload: /storage/media/xxx.jpg
+            ->allowRelativeMedias(true)                
+            ->allowAttribute('class', ['p', 'h2', 'h3', 'h4', 'span', 'li', 'ul', 'ol', 'blockquote', 'strong', 'em', 'u', 's', 'sub', 'sup', 'code', 'pre', 'td', 'th', 'a'])
+            ->allowAttribute('style', ['span', 'strong', 'em', 'u', 's', 'sub', 'sup', 'code', 'a'])
+            ->withAttributeSanitizer(new QuillClassSanitizer())
             ->forceAttribute('a', 'rel', 'noopener noreferrer nofollow')
             ->forceAttribute('a', 'target', '_blank');
 

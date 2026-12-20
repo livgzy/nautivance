@@ -3,7 +3,22 @@
 <div
     x-data="{
         quill: null,
+        v2: false,
+
+        html() {
+            const q = this.quill;
+            if (!this.v2) return q.root.innerHTML;
+            return q.getSemanticHTML()
+                .replace(/<temporary\b[^>]*><\/temporary>/g, '')
+                .replace(/&amp;nbsp;/g, ' ')
+                .replace(/(?:<p><\/p>)+$/, '');
+        },
+
         init() {
+            const self = this;
+            this.v2 = (Quill.version || '').startsWith('2.');
+            const hasTable = this.v2 && !!window.QuillTableBetter;
+
             // Quill menolak alamat blob: secara bawaan. Izinkan, karena gambar baru ditampilkan lewat alamat sementara browser.
             const Img = Quill.import('formats/image');
             if (!Img.__blobOk) {
@@ -12,66 +27,96 @@
                 Img.__blobOk = true;
             }
 
-            const self = this;
+            if (hasTable && !Quill.__nautivanceTable) {
+                Quill.register({ 'modules/table-better': window.QuillTableBetter }, true);
+                Quill.__nautivanceTable = true;
+            }
 
-            this.quill = new Quill(this.$refs.editor, {
-                theme: 'snow',
-                modules: {
-                    toolbar: {
-                        container: [
-                            ['bold', 'italic', 'underline'],
-                            ['link', 'image'],
-                            [{ list: 'ordered' }, { list: 'bullet' }],
-                            ['blockquote'],
-                            ['clean'],
-                        ],
-                        handlers: {
-                            // Gambar TIDAK disimpan ke storage di sini. Hanya ditampilkan di editor dan ditahan
-                            // sebagai upload sementara; baru disimpan permanen ketika artikel disimpan.
-                            image: function () {
-                                const quill = this.quill;
-                                const input = document.createElement('input');
-                                input.type = 'file';
-                                input.accept = 'image/jpeg,image/png,image/webp,image/gif';
-                                input.onchange = () => {
-                                    const file = input.files[0];
-                                    if (!file) return;
+            const toolbar = [
+                [{ header: [2, 3, 4, false] }, { size: ['small', false, 'large', 'huge'] }],
+                ['bold', 'italic', 'underline', 'strike'],
+                ...(this.v2 ? [[{ color: [] }, { background: [] }]] : []),
+                [{ script: 'sub' }, { script: 'super' }],
+                [{ list: 'ordered' }, { list: 'bullet' }, { indent: '-1' }, { indent: '+1' }],
+                [{ align: [] }],
+                ['link', 'image'],
+                ['blockquote', 'code', 'code-block'],
+                ...(hasTable ? [['table-better']] : []),
+                ['clean'],
+            ];
 
-                                    if (!file.type.startsWith('image/')) {
-                                        alert('File harus berupa gambar.');
-                                        return;
-                                    }
+            const modules = {
+                toolbar: {
+                    container: toolbar,
+                    handlers: {
+                        // Gambar TIDAK disimpan ke storage di sini. Hanya ditampilkan di editor dan ditahan
+                        // sebagai upload sementara; baru disimpan permanen ketika artikel disimpan.
+                        image: function () {
+                            const quill = this.quill;
+                            const input = document.createElement('input');
+                            input.type = 'file';
+                            input.accept = 'image/jpeg,image/png,image/webp,image/gif';
+                            input.onchange = () => {
+                                const file = input.files[0];
+                                if (!file) return;
 
-                                    if (file.size > 2 * 1024 * 1024) {
-                                        alert('Ukuran gambar maksimal 2 MB.');
-                                        return;
-                                    }
+                                if (!file.type.startsWith('image/')) {
+                                    alert('File harus berupa gambar.');
+                                    return;
+                                }
 
-                                    const blobUrl = URL.createObjectURL(file);
-                                    const id = blobUrl.split('/').pop();
+                                if (file.size > 2 * 1024 * 1024) {
+                                    alert('Ukuran gambar maksimal 2 MB.');
+                                    return;
+                                }
 
-                                    const range = quill.getSelection(true);
-                                    quill.insertEmbed(range.index, 'image', blobUrl, 'user');
-                                    quill.setSelection(range.index + 1);
+                                const blobUrl = URL.createObjectURL(file);
+                                const id = blobUrl.split('/').pop();
 
-                                    $wire.upload('{{ $uploadModel }}.' + id, file, () => {}, () => {
-                                        self.removeImage(id);
-                                        alert('Gambar gagal diunggah. Coba lagi.');
-                                    });
-                                };
-                                input.click();
-                            },
+                                const range = quill.getSelection(true);
+                                quill.insertEmbed(range.index, 'image', blobUrl, 'user');
+                                quill.setSelection(range.index + 1);
+
+                                $wire.upload('{{ $uploadModel }}.' + id, file, () => {}, () => {
+                                    self.removeImage(id);
+                                    alert('Gambar gagal diunggah. Coba lagi.');
+                                });
+                            };
+                            input.click();
                         },
                     },
                 },
-            });
+            };
+
+            if (hasTable) {
+                // Menu 'Table properties' dan 'Cell properties' sengaja tidak dipakai: keduanya menyimpan style inline
+                // (warna, lebar, border) yang dibuang sanitizer, jadi hasilnya tidak akan muncul di halaman publik.
+                modules.table = false;
+                modules['table-better'] = {
+                    language: 'en_US',
+                    menus: ['column', 'row', 'merge', 'wrap', 'delete'],
+                    toolbarTable: true,
+                };
+                modules.keyboard = { bindings: window.QuillTableBetter.keyboardBindings };
+            }
+
+            this.quill = new Quill(this.$refs.editor, { theme: 'snow', modules });
 
             // isi awal dari value yang udah tersimpan (waktu mode edit)
-            this.quill.root.innerHTML = $wire.get('{{ $wireModel }}') ?? '';
+            const initial = $wire.get('{{ $wireModel }}') ?? '';
+            if (initial) {
+                if (this.v2) {
+                    // updateContents (bukan setContents / innerHTML) supaya tabel tampil benar.
+                    this.quill.updateContents(this.quill.clipboard.convert({ html: initial }), 'silent');
+                    this.quill.setSelection(null);
+                } else {
+                    this.quill.root.innerHTML = initial;
+                }
+            }
 
             // tiap ada perubahan di editor, sync balik ke property Livewire
             this.quill.on('text-change', () => {
-                $wire.set('{{ $wireModel }}', this.quill.root.innerHTML, false);
+                $wire.set('{{ $wireModel }}', this.html(), false);
             });
         },
 

@@ -16,7 +16,7 @@ Route::livewire('/admin/login', 'pages::admin.login')->middleware('guest')->name
 Route::middleware(['admin', 'auth'])->prefix('admin')->name('admin.')->group(function () {
     Route::livewire('/dashboard', 'pages::admin.dashboard')->name('dashboard');
     Route::livewire('/dashboard/article', 'pages::admin.article')->name('articles.index');
-    Route::livewire('/artikel/{article:slug}', 'pages::admin.show-article')->name('articles.show');
+    // Route::livewire('/artikel/{article:slug}', 'pages::admin.show-article')->name('articles.show');
     Route::livewire('/dashboard/article/add', 'pages::admin.add-article')->name('articles.add');
     Route::livewire('/dashboard/article/{article:slug}/edit', 'pages::admin.edit-article')->name('articles.edit');
     Route::livewire('/dashboard/categories', 'pages::admin.categories')->name('categories.index');

@@ -2,6 +2,7 @@
 
 use App\Models\Article;
 use App\Support\CategoryFieldSchema;
+use App\Support\QuillClassSanitizer;
 use Livewire\Attributes\Locked;
 use Livewire\Component;
 use Symfony\Component\HtmlSanitizer\HtmlSanitizer;
@@ -48,14 +49,22 @@ new class extends Component
 
     /**
      * Bersihkan HTML isi artikel (allowlist): script, iframe, onclick=, style=,
-     * javascript: dll otomatis dibuang. Yang lolos cuma tag pemformatan biasa.
+     * javascript: dll otomatis dibuang. Yang lolos cuma tag pemformatan biasa
+     * (termasuk tabel), dan atribut class hanya yang dibuat editor (lihat QuillClassSanitizer).
      */
     private function sanitize(string $html): string
     {
         $config = (new HtmlSanitizerConfig())
             ->allowSafeElements()
-            ->allowElement('a', ['href', 'title', 'target', 'class'])
+            ->allowElement('a', ['href', 'title', 'target'])
             ->allowElement('img', ['src', 'alt', 'title'])
+            // class tidak termasuk atribut "aman" bawaan. Izinkan hanya di elemen yang dipakai editor,
+            // lalu nilainya disaring daftar putih QuillClassSanitizer.
+            ->allowAttribute('class', ['p', 'h2', 'h3', 'h4', 'span', 'li', 'ul', 'ol', 'blockquote', 'strong', 'em', 'u', 's', 'sub', 'sup', 'code', 'pre', 'td', 'th', 'a'])
+            // style hanya untuk elemen teks (warna teks/sorotan dari editor ditempel di span, atau di strong/em/dst kalau teksnya
+            // juga tebal/miring); nilainya disaring ketat oleh QuillClassSanitizer (hanya color dan background-color).
+            ->allowAttribute('style', ['span', 'strong', 'em', 'u', 's', 'sub', 'sup', 'code', 'a'])
+            ->withAttributeSanitizer(new QuillClassSanitizer())
             ->allowLinkSchemes(['https', 'http', 'mailto'])
             ->allowMediaSchemes(['https', 'http'])
             ->allowRelativeLinks()
@@ -167,14 +176,25 @@ new class extends Component
         @endif
 
         {{-- Isi artikel: sudah lewat sanitizer di with(), baru aman dirender unescaped --}}
-        <div class="text-[17px] leading-relaxed text-[#10243a]
+        <div class="text-[17px] leading-relaxed text-[#10243a] break-words
             [&_p]:mb-5 [&_h2]:font-serif [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:mt-8 [&_h2]:mb-3
             [&_h3]:font-serif [&_h3]:text-xl [&_h3]:font-bold [&_h3]:mt-6 [&_h3]:mb-2
+            [&_h4]:font-serif [&_h4]:text-lg [&_h4]:font-bold [&_h4]:mt-5 [&_h4]:mb-2
             [&_strong]:text-[#0a3768] [&_em]:text-slate-600
             [&_a]:text-[#1474bd] [&_a]:underline
-            [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:mb-5 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:mb-5 [&_li]:mb-1
+            [&_ul]:list-disc [&_ul]:pl-6 [&_ul]:mb-5 [&_ol]:list-decimal [&_ol]:pl-6 [&_ol]:mb-5 [&_li]:mb-1 [&_li_ul]:mb-0 [&_li_ol]:mb-0
             [&_img]:rounded-xl [&_img]:my-6 [&_img]:max-w-full [&_img]:h-auto
             [&_blockquote]:border-l-4 [&_blockquote]:border-[#d7a72b] [&_blockquote]:pl-4 [&_blockquote]:italic [&_blockquote]:text-slate-600 [&_blockquote]:my-6
+            [&_pre]:my-5 [&_pre]:overflow-x-auto [&_pre]:rounded-lg [&_pre]:bg-slate-900 [&_pre]:p-4 [&_pre]:font-mono [&_pre]:text-sm [&_pre]:leading-relaxed [&_pre]:text-slate-100 [&_pre]:whitespace-pre
+            [&_:not(pre)>code]:rounded [&_:not(pre)>code]:bg-slate-100 [&_:not(pre)>code]:px-1.5 [&_:not(pre)>code]:py-0.5 [&_:not(pre)>code]:font-mono [&_:not(pre)>code]:text-[0.9em] [&_:not(pre)>code]:text-[#0a3768]
+            [&_table]:my-6 [&_table]:w-full [&_table]:border-collapse [&_table]:text-[0.95em]
+            [&_td]:border [&_td]:border-slate-300 [&_td]:px-3 [&_td]:py-2 [&_td]:align-top
+            [&_th]:border [&_th]:border-slate-300 [&_th]:bg-slate-100 [&_th]:px-3 [&_th]:py-2 [&_th]:text-left [&_th]:align-top
+            [&_td_p]:mb-0 [&_th_p]:mb-0
+            [&_.ql-align-center]:text-center [&_.ql-align-right]:text-right [&_.ql-align-justify]:text-justify
+            [&_.ql-indent-1]:pl-[3em] [&_.ql-indent-2]:pl-[6em] [&_.ql-indent-3]:pl-[9em] [&_.ql-indent-4]:pl-[12em]
+            [&_.ql-indent-5]:pl-[15em] [&_.ql-indent-6]:pl-[18em] [&_.ql-indent-7]:pl-[21em] [&_.ql-indent-8]:pl-[24em]
+            [&_.ql-size-small]:text-[0.75em] [&_.ql-size-large]:text-[1.5em] [&_.ql-size-huge]:text-[2.5em]
             [&_.doc-link]:inline-block [&_.doc-link]:bg-slate-100 [&_.doc-link]:text-[#0a3768] [&_.doc-link]:no-underline [&_.doc-link]:font-bold [&_.doc-link]:px-4 [&_.doc-link]:py-2 [&_.doc-link]:rounded-lg">
             {!! $contentHtml !!}
         </div>
