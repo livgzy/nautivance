@@ -91,6 +91,16 @@
                         <x-lucide-star-plus class="size-5 mr-2" stroke-width="2" />
                         Featured News
                     </a>
+                    <a
+                        href="{{ route('admin.chatbot.index') }}"
+                        wire:navigate
+                        @click="sidebarOpen = false"
+                        @if(request()->routeIs('admin.chatbot.*')) aria-current="page" @endif
+                        class="flex border-l-4 px-6 py-3 text-sm font-semibold transition {{ request()->routeIs('admin.chatbot.*') ? 'border-[#d7a72b] bg-white/10 text-white' : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white' }}"
+                    >
+                        <x-lucide-bot-message-square class="size-5 mr-2" stroke-width="2" />
+                        Chatbot
+                    </a>
                 </nav>
                 <div class="border-t border-white/10 p-4 text-sm">
                     <a

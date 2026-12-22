@@ -70,6 +70,9 @@
                 <div>© {{ date('Y') }} Nautivance</div>
             </div>
         </footer>
+        @persist('chatbot')
+            <livewire:chatbot />
+        @endpersist
         @livewireScripts
     </body>
 </html>

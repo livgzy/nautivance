@@ -20,6 +20,7 @@ Route::middleware(['admin', 'auth'])->prefix('admin')->name('admin.')->group(fun
     Route::livewire('/dashboard/article/add', 'pages::admin.add-article')->name('articles.add');
     Route::livewire('/dashboard/article/{article:slug}/edit', 'pages::admin.edit-article')->name('articles.edit');
     Route::livewire('/dashboard/categories', 'pages::admin.categories')->name('categories.index');
+    Route::livewire('/dashboard/chatbot', 'pages::admin.chatbot')->name('chatbot.index');
     Route::post('/media/upload', [MediaUploadController::class, 'store'])->name('media.upload')->middleware('throttle:20,1');
     Route::livewire('/featured', 'pages::admin.home-settings')->name('featured.index');
 });
