@@ -13,9 +13,9 @@ class ChatbotSeeder extends Seeder
      */
     public function run(): void
     {
-        // if (ChatbotNode::query()->exists()) {
-        //     return;
-        // }
+        if (ChatbotNode::query()->exists()) {
+            return;
+        }
 
         $root = ChatbotNode::create([
             'parent_id' => null,
