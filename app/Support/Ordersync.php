@@ -12,6 +12,7 @@ use Illuminate\Support\Facades\Mail;
  * Menerapkan status dari Midtrans ke pesanan. Dipakai bersama oleh webhook dan halaman pesanan,
  * jadi hasilnya sama dan aman dijalankan berulang (idempoten).
  */
+
 class OrderSync
 {
     /**
