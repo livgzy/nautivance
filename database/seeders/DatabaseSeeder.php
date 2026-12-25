@@ -30,6 +30,7 @@ class DatabaseSeeder extends Seeder
             ArticleSeeder::class,  
             // ArticleCustomSeeder::class,  
             FeaturedSeeder::class,  
+            ChatbotSeeder::class,  
             // TrendingTopicSeeder::class,  
         ]);
     }
