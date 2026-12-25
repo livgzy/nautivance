@@ -1,6 +1,8 @@
 <?php
 
 use App\Http\Controllers\MediaUploadController;
+use App\Http\Controllers\MidtransNotificationController;
+use App\Http\Controllers\PremiumFileController;
 use App\Http\Controllers\UserController;
 use Illuminate\Support\Facades\Route;
 
@@ -9,6 +11,10 @@ Route::livewire('/category/{category:slug}', 'pages::user.articles')->name('cate
 Route::livewire('/search', 'pages::user.search')->name('search');
 Route::livewire('/article/{article:slug}', 'pages::user.article')->name('article.show');
 Route::livewire('/about-us', 'pages::user.about-me')->name('about-me');
+Route::get('/pratinjau/{article:slug}/{key}', [\App\Http\Controllers\PremiumFileController::class, 'preview'])->name('premium.preview');
+Route::post('/midtrans/notification', MidtransNotificationController::class)->name('midtrans.notification');
+Route::livewire('/pesanan/{order:access_token}', 'pages::user.order')->name('order.show');
+Route::get('/pesanan/{order:access_token}/unduh/{key}', [PremiumFileController::class, 'download'])->middleware('throttle:20,1')->name('order.download');
 
 Route::post('/logout', [UserController::class, 'logout'])->name('logout');
 Route::livewire('/admin/login', 'pages::admin.login')->middleware('guest')->name('login');
@@ -23,4 +29,7 @@ Route::middleware(['admin', 'auth'])->prefix('admin')->name('admin.')->group(fun
     Route::livewire('/dashboard/chatbot', 'pages::admin.chatbot')->name('chatbot.index');
     Route::post('/media/upload', [MediaUploadController::class, 'store'])->name('media.upload')->middleware('throttle:20,1');
     Route::livewire('/featured', 'pages::admin.home-settings')->name('featured.index');
+    Route::livewire('/dashboard/monetasasi', 'pages::admin.products')->name('products.index');
+    Route::livewire('/dashboard/order', 'pages::admin.orders')->name('orders.index');
+
 });

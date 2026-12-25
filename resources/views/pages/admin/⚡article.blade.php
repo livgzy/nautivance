@@ -3,6 +3,7 @@
 use App\Models\Article;
 use App\Models\Category;
 use App\Support\CategoryFieldSchema;
+use App\Support\PremiumFiles;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\RateLimiter;
@@ -302,6 +303,13 @@ new #[Layout('layouts::admin')] class extends Component
 
         // Disk 'public' butuh "thumbnails/x.jpg", bukan "/storage/thumbnails/x.jpg".
         $path = preg_replace('#^/?storage/#', '', ltrim(rawurldecode($path), '/'));
+
+        // File premium ada di disk privat (beserta pratinjaunya), bukan di disk publik.
+        if (PremiumFiles::isPremiumPath($path)) {
+            PremiumFiles::delete($path);
+
+            return;
+        }
 
         if (str_starts_with($path, 'thumbnails/') || str_starts_with($path, 'resources/') || str_starts_with($path, 'media/')) {
             Storage::disk('public')->delete($path);

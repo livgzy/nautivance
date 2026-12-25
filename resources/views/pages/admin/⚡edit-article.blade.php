@@ -5,6 +5,7 @@ use App\Models\Category;
 use App\Support\CategoryFieldSchema;
 use App\Support\EditorImages;
 use App\Support\HtmlCleaner;
+use App\Support\PremiumFiles;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -405,6 +406,14 @@ new #[Layout('layouts::admin')] #[Title('Edit Artikel')] class extends Component
             return;
         }
 
+        // Artikel berbayar: file baru dari form dipindah ke penyimpanan privat dan pratinjaunya dibuat.
+        // Artikel gratis: tidak ada yang berubah. Kegagalan di sini dicatat, bukan menggagalkan simpan.
+        try {
+            PremiumFiles::sync($this->article->id);
+        } catch (\Throwable $e) {
+            report($e);
+        }
+
         // Database sudah berhasil: sekarang aman menghapus file lama.
         $this->discard($trash);
 
@@ -417,7 +426,9 @@ new #[Layout('layouts::admin')] #[Title('Edit Artikel')] class extends Component
 
         session()->flash('status', 'Artikel diperbarui.');
 
-        return $this->redirectRoute('admin.articles.index', navigate: true);
+        return Route::has('admin.articles.show')
+            ? $this->redirectRoute('admin.articles.show', $this->article, navigate: true)
+            : $this->redirectRoute('admin.articles.index', navigate: true);
     }
 
     // ---------- Internal ----------
@@ -464,6 +475,13 @@ new #[Layout('layouts::admin')] #[Title('Edit Artikel')] class extends Component
 
             $path = preg_replace('#^/?storage/#', '', ltrim(rawurldecode($path), '/'));
 
+            // File premium ada di disk privat (beserta pratinjaunya), bukan di disk publik.
+            if (PremiumFiles::isPremiumPath($path)) {
+                PremiumFiles::delete($path);
+
+                continue;
+            }
+
             if (str_starts_with($path, 'thumbnails/') || str_starts_with($path, 'resources/') || str_starts_with($path, 'media/')) {
                 Storage::disk('public')->delete($path);
             }
@@ -509,11 +527,13 @@ new #[Layout('layouts::admin')] #[Title('Edit Artikel')] class extends Component
     };
 
     $currentThumb = $thumb($article->thumbnail);
+    $cancelUrl = Route::has('admin.articles.show') ? route('admin.articles.show', $article)
+        : (Route::has('admin.articles.index') ? route('admin.articles.index') : '#');
 @endphp
 
 <div class="max-w-3xl space-y-6">
     <div>
-        <a href="{{ route('admin.articles.index') }}" wire:navigate class="text-sm font-semibold text-[#0a3768] hover:underline">&larr; Kembali</a>
+        <a href="{{ $cancelUrl }}" wire:navigate class="text-sm font-semibold text-[#0a3768] hover:underline">&larr; Kembali</a>
         <h1 class="mt-2 font-serif text-2xl font-bold text-[#10243a]">Edit Artikel</h1>
         <p class="break-words text-sm text-slate-500">
             {{ $article->title }} · diperbarui {{ $article->updated_at?->diffForHumans() ?? '—' }}
@@ -711,7 +731,7 @@ new #[Layout('layouts::admin')] #[Title('Edit Artikel')] class extends Component
         </div>
 
         <div class="flex flex-col-reverse gap-3 border-t border-slate-100 pt-5 sm:flex-row sm:items-center">
-            <a href="{{ route('admin.articles.index') }}" wire:navigate class="rounded-lg border border-slate-200 px-5 py-2.5 text-center text-sm font-semibold text-slate-600 hover:bg-slate-50 sm:border-0 sm:px-2 sm:hover:bg-transparent sm:hover:underline">Batal</a>
+            <a href="{{ $cancelUrl }}" wire:navigate class="rounded-lg border border-slate-200 px-5 py-2.5 text-center text-sm font-semibold text-slate-600 hover:bg-slate-50 sm:border-0 sm:px-2 sm:hover:bg-transparent sm:hover:underline">Batal</a>
             <button type="submit" wire:loading.attr="disabled" wire:target="save,thumbnail,uploads,editorImages"
                 class="rounded-lg bg-[#0a3768] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#06254a] disabled:opacity-60 sm:ml-auto">
                 <span wire:loading.remove wire:target="save">Simpan Perubahan</span>

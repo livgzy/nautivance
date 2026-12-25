@@ -72,14 +72,14 @@
                         Kategori
                     </a>
                     <a
-                        href="{{ '#' }}"
+                        href="{{ route('admin.products.index') }}"
                         wire:navigate
                         @click="sidebarOpen = false"
-                        @if(request()->routeIs('admin.subscribers.*')) aria-current="page" @endif
-                        class="flex border-l-4 px-6 py-3 text-sm font-semibold transition {{ request()->routeIs('admin.subscribers.*') ? 'border-[#d7a72b] bg-white/10 text-white' : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white' }}"
+                        @if(request()->routeIs('admin.products.*')) aria-current="page" @endif
+                        class="flex border-l-4 px-6 py-3 text-sm font-semibold transition {{ request()->routeIs('admin.products.*') ? 'border-[#d7a72b] bg-white/10 text-white' : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white' }}"
                     >
-                        <x-lucide-bell-ring class="size-5 mr-2" stroke-width="2" />
-                        Subscriber
+                        <x-lucide-crown class="size-5 mr-2" stroke-width="2" />
+                        Monetization
                     </a>
                     <a
                         href="{{ route('admin.featured.index') }}"

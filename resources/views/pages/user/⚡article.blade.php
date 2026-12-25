@@ -175,6 +175,9 @@ new class extends Component
             </div>
         @endif
 
+        {{-- Kotak beli file premium (tidak tampil kalau artikel gratis) --}}
+        <livewire:buy-file :article-id="$article->id" />
+
         {{-- Isi artikel: sudah lewat sanitizer di with(), baru aman dirender unescaped --}}
         <div class="text-[17px] leading-relaxed text-[#10243a] break-words
             [&_p]:mb-5 [&_h2]:font-serif [&_h2]:text-2xl [&_h2]:font-bold [&_h2]:mt-8 [&_h2]:mb-3

@@ -1,10 +1,13 @@
 <?php
 
 use App\Models\Article;
+use App\Models\ArticleProduct;
 use App\Models\Category;
 use App\Support\CategoryFieldSchema;
 use App\Support\EditorImages;
 use App\Support\HtmlCleaner;
+use App\Support\PdfPreview;
+use App\Support\PremiumFiles;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -32,6 +35,11 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Artikel')] c
     public bool $slugTouched = false;
     public bool $featured = false;
     public $thumbnail = null;
+
+    // --- akses file: gratis atau berbayar (hanya berlaku kalau kategori punya field file) ---
+    public string $access = 'free';       // free | paid
+    public string $price = '';            // rupiah, sekali bayar
+    public string $previewRange = '1-3';  // halaman PDF yang boleh dilihat gratis, contoh "1-3,5"
 
     // --- field tambahan kategori ---
     // Nama, jenis, dan wajib/tidaknya tiap field diatur di halaman Kategori; di sini hanya mengisi nilainya.
@@ -64,6 +72,46 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Artikel')] c
         return $category ? CategoryFieldSchema::for($category) : [];
     }
 
+    #[Computed]
+    public function hasFileField(): bool
+    {
+        return CategoryFieldSchema::fileKeys($this->customDefs) !== [];
+    }
+
+    // True kalau minimal satu field file sudah diisi file.
+    public function hasUploadedFile(): bool
+    {
+        foreach (CategoryFieldSchema::fileKeys($this->customDefs) as $fileKey) {
+            if (! empty($this->uploads[$fileKey])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Ada file PDF di antara unggahan? Hanya PDF yang bisa dipratinjau.
+    public function hasUploadedPdf(): bool
+    {
+        foreach (CategoryFieldSchema::fileKeys($this->customDefs) as $fileKey) {
+            $file = $this->uploads[$fileKey] ?? null;
+
+            if ($file && strtolower((string) $file->getClientOriginalExtension()) === 'pdf') {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    // Unggulan: urutan paling akhir.
+    private function markFeatured(Article $article): void
+    {
+        $article->is_featured = true;
+        $article->featured_order = (int) Article::where('is_featured', true)->max('featured_order') + 1;
+        $article->save();
+    }
+
     public function updatedTitle(): void
     {
         if (! $this->slugTouched) {
@@ -82,7 +130,8 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Artikel')] c
         $this->resetValidation();
         $this->customValues = [];
         $this->uploads = [];
-        unset($this->customDefs);
+        $this->access = 'free';
+        unset($this->customDefs, $this->hasFileField);
     }
 
     // Validasi file begitu dipilih; kalau gagal, file dibuang (tidak sempat dipreview).
@@ -152,9 +201,33 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Artikel')] c
             'excerpt' => ['required', 'string', 'max:300'],
             'content' => ['required', 'string', 'max:200000'],
             'thumbnail' => $this->thumbnailRules(),
+            'access' => ['required', 'in:free,paid'],
         ]
+            + $this->priceRules()
             + CategoryFieldSchema::rules($this->customDefs)
             + CategoryFieldSchema::fileRules($this->customDefs);
+    }
+
+    // Aturan harga dan halaman pratinjau hanya dipakai kalau artikel berbayar.
+    private function priceRules(): array
+    {
+        if (! $this->isPaid()) {
+            return [];
+        }
+
+        return [
+            'price' => ['required', 'integer', 'min:' . ArticleProduct::MIN_PRICE, 'max:' . ArticleProduct::MAX_PRICE],
+            'previewRange' => ['required', 'string', 'max:100', function ($attribute, $value, $fail) {
+                if (PdfPreview::numbers((string) $value) === null) {
+                    $fail('Tulis nomor halaman seperti 1-3 atau 1-3,5 (angka mulai dari 1).');
+                }
+            }],
+        ];
+    }
+
+    private function isPaid(): bool
+    {
+        return $this->access === 'paid' && $this->hasFileField;
     }
 
     protected function messages(): array
@@ -162,12 +235,17 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Artikel')] c
         return [
             'slug.regex' => 'Slug hanya boleh huruf kecil, angka, dan tanda hubung.',
             'slug.unique' => 'Slug sudah dipakai artikel lain.',
+            'price.required' => 'Harga wajib diisi.',
+            'price.integer' => 'Harga harus berupa angka.',
+            'price.min' => 'Harga minimal Rp ' . number_format(ArticleProduct::MIN_PRICE, 0, ',', '.') . '.',
+            'price.max' => 'Harga maksimal Rp ' . number_format(ArticleProduct::MAX_PRICE, 0, ',', '.') . '.',
+            'previewRange.required' => 'Halaman pratinjau wajib diisi.',
         ] + CategoryFieldSchema::messages();
     }
 
     private function fieldLabels(): array
     {
-        return CategoryFieldSchema::labels($this->customDefs);
+        return ['price' => 'harga', 'previewRange' => 'halaman pratinjau'] + CategoryFieldSchema::labels($this->customDefs);
     }
 
     // $status dari tombol: hanya 'draft' atau 'published' yang diterima.
@@ -188,7 +266,24 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Artikel')] c
         $this->title = trim($this->title);
         $this->slug = Str::lower(trim($this->slug));
 
+        // Harga: hanya angka (titik/koma/"Rp" dibuang). Dirapikan sebelum divalidasi.
+        if ($this->isPaid()) {
+            $this->price = preg_replace('/\D+/', '', $this->price) ?? '';
+        }
+
         $this->validate($this->rules(), $this->messages(), $this->fieldLabels());
+
+        $paid = $this->isPaid();
+
+        if ($paid && ! $this->hasUploadedFile()) {
+            $this->addError('access', 'Untuk artikel berbayar, unggah dulu filenya di bagian detail.');
+
+            return;
+        }
+
+        if ($paid) {
+            $this->previewRange = PdfPreview::normalize($this->previewRange) ?? '1';
+        }
 
         // Unggulan hanya berlaku untuk artikel yang langsung diterbitkan.
         $makeFeatured = $this->featured && $status === 'published';
@@ -221,7 +316,7 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Artikel')] c
         $stored = []; // file yang sudah ditulis ke disk, dihapus lagi kalau transaksi gagal
 
         try {
-            $article = DB::transaction(function () use ($status, $content, $custom, $defs, $makeFeatured, $imagePlan, &$stored) {
+            $article = DB::transaction(function () use ($status, $content, $custom, $defs, $makeFeatured, $imagePlan, $paid, &$stored) {
                 EditorImages::store($imagePlan, $stored);
 
                 $thumbUrl = null;
@@ -248,15 +343,23 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Artikel')] c
                     'excerpt' => trim($this->excerpt),
                     'content' => $content,
                     'thumbnail' => $thumbUrl,
-                    'status' => $status,
+                    // Artikel berbayar dibuat sebagai draft dulu. Baru diterbitkan setelah filenya terkunci,
+                    // supaya file tidak sempat bisa diunduh gratis.
+                    'status' => $paid ? 'draft' : $status,
                     // Tanggal terbit otomatis: waktu saat artikel diterbitkan. Draft belum punya tanggal terbit.
-                    'published_at' => $status === 'published' ? now() : null,
+                    'published_at' => (! $paid && $status === 'published') ? now() : null,
                 ]);
 
-                if ($makeFeatured) {
-                    $article->is_featured = true;
-                    $article->featured_order = (int) Article::where('is_featured', true)->max('featured_order') + 1;
-                    $article->save();
+                if ($makeFeatured && ! $paid) {
+                    $this->markFeatured($article);
+                }
+
+                if ($paid) {
+                    ArticleProduct::create([
+                        'article_id' => $article->id,
+                        'price' => (int) $this->price,
+                        'preview_range' => $this->previewRange,
+                    ]);
                 }
 
                 // Nilai field tambahan (termasuk path file) disimpan di kolom JSON articles.field_values.
@@ -277,15 +380,48 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Artikel')] c
             return;
         }
 
+        $note = '';
+
+        if ($paid) {
+            // Pindahkan file ke penyimpanan privat dan buat pratinjau. Artikel masih draft sampai ini berhasil.
+            $report = [];
+            $locked = false;
+
+            try {
+                $report = PremiumFiles::sync($article->id, true);
+                $locked = $report !== [] && collect($report)->every(fn ($r) => $r['locked']);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+
+            if (! $locked) {
+                $status = 'draft';
+                $note = ' File berbayar gagal dikunci, jadi artikel tetap draft. Buka menu Monetisasi, simpan harganya lagi, lalu terbitkan dari daftar artikel.';
+            } else {
+                if ($status === 'published') {
+                    $article->forceFill(['status' => 'published', 'published_at' => now()])->save();
+
+                    if ($makeFeatured) {
+                        $this->markFeatured($article);
+                    }
+                }
+
+                $failed = collect($report)->first(fn ($r) => $r['preview'] === 'failed');
+                $note = ' Harga ' . ArticleProduct::rupiah((int) $this->price) . '.'
+                    . ($failed ? ' Pratinjau belum dibuat: ' . $failed['note'] : ' Pratinjau halaman ' . str_replace(',', ', ', $this->previewRange) . '.');
+            }
+        }
+
         Log::info('admin.article.created', [
             'admin_id' => auth()->id(),
             'article_id' => $article->id,
             'category' => $category->slug,
             'status' => $status,
+            'paid' => $paid,
             'ip' => request()->ip(),
         ]);
 
-        session()->flash('status', "Artikel '{$article->title}' disimpan sebagai {$status}.");
+        session()->flash('status', "Artikel '{$article->title}' disimpan sebagai {$status}." . $note);
 
         $this->redirectRoute('admin.articles.index', navigate: true);
     }
@@ -419,6 +555,73 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Tambah Artikel')] c
                     </section>
                 @endif
             </div>
+
+            {{-- ===== AKSES FILE: GRATIS ATAU BERBAYAR (hanya kalau kategori punya field file) ===== --}}
+            @if($selected && $this->hasFileField)
+                <section class="rounded-2xl border border-slate-200 bg-white p-6 space-y-5">
+                    <div>
+                        <h2 class="font-serif text-lg font-bold text-[#10243a]">Akses file</h2>
+                        <p class="mt-1 text-sm text-slate-500">Tentukan apakah file di artikel ini gratis atau dijual sekali bayar.</p>
+                    </div>
+
+                    <div class="grid gap-3 sm:grid-cols-2" role="radiogroup" aria-label="Akses file">
+                        <label @class([
+                            'flex cursor-pointer items-start gap-3 rounded-xl border p-4',
+                            'border-[#0a3768] bg-[#0a3768]/5' => $access === 'free',
+                            'border-slate-200 hover:bg-slate-50' => $access !== 'free',
+                        ])>
+                            <input type="radio" wire:model.live="access" value="free" class="mt-1 size-4 border-slate-300 text-[#0a3768] focus:ring-[#d7a72b]">
+                            <span>
+                                <span class="block text-sm font-semibold text-[#10243a]">Gratis</span>
+                                <span class="block text-xs text-slate-500">Siapa pun bisa mengunduh filenya.</span>
+                            </span>
+                        </label>
+                        <label @class([
+                            'flex cursor-pointer items-start gap-3 rounded-xl border p-4',
+                            'border-[#0a3768] bg-[#0a3768]/5' => $access === 'paid',
+                            'border-slate-200 hover:bg-slate-50' => $access !== 'paid',
+                        ])>
+                            <input type="radio" wire:model.live="access" value="paid" class="mt-1 size-4 border-slate-300 text-[#0a3768] focus:ring-[#d7a72b]">
+                            <span>
+                                <span class="block text-sm font-semibold text-[#10243a]">Berbayar</span>
+                            </span>
+                        </label>
+                    </div>
+                    @error('access') <p role="alert" class="text-sm text-red-600">{{ $message }}</p> @enderror
+
+                    @if($access === 'paid')
+                        <div class="grid gap-5 sm:grid-cols-2">
+                            <div>
+                                <label for="price" class="{{ $label }}">Harga (Rupiah)</label>
+                                <div class="flex items-center gap-2">
+                                    <span class="text-sm text-slate-500">Rp</span>
+                                    <input id="price" type="text" inputmode="numeric" wire:model="price" placeholder="25000" autocomplete="off"
+                                        class="{{ $input }} @error('price') border-red-400 @else border-slate-200 @enderror">
+                                </div>
+                                @error('price') <p role="alert" class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                            </div>
+
+                            <div>
+                                <label for="previewRange" class="{{ $label }}">Halaman pratinjau gratis (PDF)</label>
+                                <input id="previewRange" type="text" wire:model="previewRange" maxlength="100" placeholder="1-3,5" autocomplete="off"
+                                    class="{{ $input }} font-mono text-sm @error('previewRange') border-red-400 @else border-slate-200 @enderror">
+                                @error('previewRange') <p role="alert" class="mt-1 text-sm text-red-600">{{ $message }}</p> @enderror
+                                <p class="mt-1 text-xs text-slate-500">Contoh <code class="font-mono">1-3,5</code> = halaman 1, 2, 3, dan 5. Tidak boleh memuat semua halaman.</p>
+                            </div>
+                        </div>
+
+                        @if($this->hasUploadedFile() && ! $this->hasUploadedPdf())
+                            <p class="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">File yang diunggah bukan PDF. File tetap terkunci sampai dibeli, tetapi tanpa pratinjau.</p>
+                        @endif
+
+                        {{-- @unless(\App\Support\Midtrans::configured())
+                            <p class="rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">Kunci Midtrans belum diisi di <code>.env</code>, jadi pembeli belum bisa membayar. Artikel tetap bisa disimpan.</p>
+                        @endunless --}}
+
+                        <p class="text-xs text-slate-500">Artikel berbayar disimpan sebagai draft lebih dulu, lalu diterbitkan otomatis setelah file terkunci dan pratinjau dibuat. File dipindah ke penyimpanan privat.</p>
+                    @endif
+                </section>
+            @endif
         </div>
 
         {{-- ===== SIDEBAR ===== --}}
