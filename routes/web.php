@@ -13,8 +13,8 @@ Route::livewire('/article/{article:slug}', 'pages::user.article')->name('article
 Route::livewire('/about-us', 'pages::user.about-me')->name('about-me');
 Route::get('/pratinjau/{article:slug}/{key}', [\App\Http\Controllers\PremiumFileController::class, 'preview'])->name('premium.preview');
 Route::post('/midtrans/notification', MidtransNotificationController::class)->name('midtrans.notification');
-Route::livewire('/pesanan/{order:access_token}', 'pages::user.order')->name('order.show');
-Route::get('/pesanan/{order:access_token}/unduh/{key}', [PremiumFileController::class, 'download'])->middleware('throttle:20,1')->name('order.download');
+Route::livewire('/pesanan/{article_order:access_token}', 'pages::user.order')->name('order.show');
+Route::get('/pesanan/{article_order:access_token}/unduh/{key}', [PremiumFileController::class, 'download'])->middleware('throttle:20,1')->name('order.download');
 
 Route::post('/logout', [UserController::class, 'logout'])->name('logout');
 Route::livewire('/admin/login', 'pages::admin.login')->middleware('guest')->name('login');
