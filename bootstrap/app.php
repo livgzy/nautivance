@@ -14,10 +14,10 @@ return Application::configure(basePath: dirname(__DIR__))
     )
     ->withMiddleware(function (Middleware $middleware): void {
         $middleware->trustProxies(at: '*');
+        $middleware->preventRequestForgery(except: ['midtrans/notification']);
         $middleware->alias([
             'admin' => EnsureAccessAdmin::class,
         ]);
-        $middleware->preventRequestForgery(except: ['midtrans/notification']);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

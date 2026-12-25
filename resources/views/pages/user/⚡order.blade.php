@@ -15,6 +15,10 @@ new class extends Component
 
     public function mount(ArticleOrder $order): void
     {
+        // Nama parameter di route harus {order:access_token}. Kalau namanya lain (misalnya {article_order:...}),
+        // Laravel tidak mengisi $order dan membuat model kosong, bukan 404. Guard ini mengubahnya menjadi 404 yang jelas.
+        abort_unless($order->exists, 404);
+
         $this->order = $order;
 
         // Saat pembeli kembali dari Midtrans, langsung cek status tanpa menunggu webhook.

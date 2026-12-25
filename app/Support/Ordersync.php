@@ -93,19 +93,20 @@ class OrderSync
             return;
         }
 
-        // Paling banyak satu pertanyaan ke Midtrans per 4 detik per pesanan.
-        if (! Cache::add('order-sync:' . $order->id, 1, 4)) {
-            return;
-        }
-
         try {
+            // Paling banyak satu pertanyaan ke Midtrans per 4 detik per pesanan.
+            // Ada di dalam try supaya masalah cache (misalnya tabel cache belum ada) tidak membuat halaman 500.
+            if (! Cache::add('order-sync:' . $order->id, 1, 4)) {
+                return;
+            }
+
             $remote = Midtrans::fetchStatus($order->code);
 
             if ($remote) {
                 self::apply($order, $remote);
             }
         } catch (\Throwable $e) {
-            Log::warning('midtrans.refresh_failed', ['order' => $order->code, 'error' => $e->getMessage()]);
+            Log::warning('midtrans.refresh_failed', ['order' => $order->code, 'error' => $e::class . ': ' . $e->getMessage()]);
         }
     }
 

@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use Illuminate\Http\Request;
 use App\Models\Article;
 use App\Models\ArticleOrder;
 use App\Support\PremiumFiles;
@@ -11,10 +10,9 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Symfony\Component\HttpFoundation\Response;
 
-
 class PremiumFileController extends Controller
 {
-        /**
+    /**
      * Pratinjau gratis (halaman PDF yang dipilih admin). Dilayani lewat controller karena disimpan di disk privat.
      * Route: GET /pratinjau/{article:slug}/{key}
      */
@@ -37,10 +35,13 @@ class PremiumFileController extends Controller
 
     /**
      * Unduh file penuh. Hanya untuk pesanan yang berstatus lunas.
-     * Route: GET /pesanan/{order:access_token}/unduh/{key}
+     * Route: GET /pesanan/{order:access_token}/unduh/{key} (nama parameter harus {order}, sama dengan $order di bawah)
      */
     public function download(ArticleOrder $order, string $key): Response
     {
+        // Model kosong terjadi kalau nama parameter di route tidak sama dengan $order.
+        abort_unless($order->exists, 404);
+
         abort_unless($order->isPaid() && $order->article_id, 403, 'Pesanan ini belum lunas.');
 
         $path = PremiumFiles::pathFor($order->article_id, $key);
@@ -58,5 +59,4 @@ class PremiumFileController extends Controller
             'Cache-Control' => 'private, no-store',
         ]);
     }
-
 }
