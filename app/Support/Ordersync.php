@@ -93,14 +93,25 @@ class OrderSync
             return;
         }
 
+        // Paling banyak satu pertanyaan ke Midtrans per 4 detik per pesanan. Kalau cache bermasalah
+        // (tabel cache belum ada, folder tidak bisa ditulis), pembatasan dilewati: lebih baik sering
+        // bertanya ke Midtrans daripada pesanan macet di "Menunggu pembayaran".
         try {
-            // Paling banyak satu pertanyaan ke Midtrans per 4 detik per pesanan.
-            // Ada di dalam try supaya masalah cache (misalnya tabel cache belum ada) tidak membuat halaman 500.
             if (! Cache::add('order-sync:' . $order->id, 1, 4)) {
                 return;
             }
+        } catch (\Throwable $e) {
+            Log::warning('midtrans.cache_unavailable', ['error' => $e::class . ': ' . $e->getMessage()]);
+        }
 
+        try {
             $remote = Midtrans::fetchStatus($order->code);
+
+            // Jejak di log supaya terlihat apa kata Midtrans untuk pesanan ini.
+            Log::info('midtrans.refresh', [
+                'order' => $order->code,
+                'remote_status' => $remote['transaction_status'] ?? 'belum_ada_di_midtrans',
+            ]);
 
             if ($remote) {
                 self::apply($order, $remote);
