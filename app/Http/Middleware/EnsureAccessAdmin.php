@@ -22,7 +22,7 @@ class EnsureAccessAdmin
         if (! $user) {
             return redirect()->guest(route('login'));
         }
- 
+        
         if (! $user->is_admin) {
             Log::warning('admin.access.denied', [
                 'user_id' => $user->id,
