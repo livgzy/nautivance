@@ -72,6 +72,16 @@
                         Kategori
                     </a>
                     <a
+                        href="{{ route('admin.orders.index') }}"
+                        wire:navigate
+                        @click="sidebarOpen = false"
+                        @if(request()->routeIs('admin.orders.*')) aria-current="page" @endif
+                        class="flex border-l-4 px-6 py-3 text-sm font-semibold transition {{ request()->routeIs('admin.orders.*') ? 'border-[#d7a72b] bg-white/10 text-white' : 'border-transparent text-slate-300 hover:bg-white/5 hover:text-white' }}"
+                    >
+                        <x-lucide-shopping-cart-plus class="size-5 mr-2" stroke-width="2" />
+                        Order
+                    </a>
+                    <a
                         href="{{ route('admin.products.index') }}"
                         wire:navigate
                         @click="sidebarOpen = false"

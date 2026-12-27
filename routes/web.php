@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\ArticleFileController;
 use App\Http\Controllers\MediaUploadController;
 use App\Http\Controllers\MidtransNotificationController;
 use App\Http\Controllers\PremiumFileController;
@@ -31,5 +32,5 @@ Route::middleware(['admin', 'auth'])->prefix('admin')->name('admin.')->group(fun
     Route::livewire('/featured', 'pages::admin.home-settings')->name('featured.index');
     Route::livewire('/dashboard/monetasasi', 'pages::admin.products')->name('products.index');
     Route::livewire('/dashboard/order', 'pages::admin.orders')->name('orders.index');
-
+    Route::get('/artikel/{article:slug}/berkas/{key}', [ArticleFileController::class, 'show'])->name('articles.file');
 });

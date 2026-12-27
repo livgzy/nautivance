@@ -134,6 +134,16 @@ new #[Layout('layouts::admin')] #[Title('Harga file')] class extends Component
             ->all();
     }
 
+    // File PDF artikel terpilih yang ada di penyimpanan (berbayar maupun gratis), untuk pratinjau di bawah daftar.
+    #[Computed]
+    public function pdfFiles(): array
+    {
+        return collect($this->fileFields)
+            ->filter(fn ($f) => $f['current'] && ! $f['current']['missing'] && $f['current']['ext'] === 'pdf')
+            ->values()
+            ->all();
+    }
+
     // Validasi file begitu dipilih; kalau gagal, file dibuang.
     public function updatedUploads($value, $key): void
     {
@@ -222,7 +232,7 @@ new #[Layout('layouts::admin')] #[Title('Harga file')] class extends Component
         $this->uploads = [];
         $this->flash = '';
         $this->resetValidation();
-        unset($this->selected, $this->selectedProduct, $this->fileFields);
+        unset($this->selected, $this->selectedProduct, $this->fileFields, $this->pdfFiles);
     }
 
     public function close(): void
@@ -231,7 +241,7 @@ new #[Layout('layouts::admin')] #[Title('Harga file')] class extends Component
         $this->report = [];
         $this->uploads = [];
         $this->resetValidation();
-        unset($this->selected, $this->selectedProduct, $this->fileFields);
+        unset($this->selected, $this->selectedProduct, $this->fileFields, $this->pdfFiles);
     }
 
     public function save(): void
@@ -313,7 +323,7 @@ new #[Layout('layouts::admin')] #[Title('Harga file')] class extends Component
 
     private function refreshData(): void
     {
-        unset($this->articles, $this->products, $this->selected, $this->selectedProduct, $this->fileFields);
+        unset($this->articles, $this->products, $this->selected, $this->selectedProduct, $this->fileFields, $this->pdfFiles);
     }
 
     private function notify(string $message, string $type = 'success'): void
@@ -398,6 +408,23 @@ new #[Layout('layouts::admin')] #[Title('Harga file')] class extends Component
             </div>
 
             {{ $this->articles->links() }}
+
+            {{-- Pratinjau isi PDF artikel yang sedang diatur, baik file berbayar (terkunci) maupun gratis. Word, Excel, dll tidak bisa. --}}
+            @if($this->selected && $this->pdfFiles !== [])
+                <div class="min-w-0 space-y-3 rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+                    <div class="min-w-0">
+                        <h2 class="font-serif text-lg font-bold text-[#10243a]">Pratinjau isi file</h2>
+                        <p class="break-words text-sm text-slate-500">{{ $this->selected->title }}</p>
+                    </div>
+
+                    @foreach($this->pdfFiles as $pf)
+                        <div wire:key="pv-{{ $pf['key'] }}" class="min-w-0">
+                            <p class="text-sm font-semibold text-[#10243a]">{{ $pf['label'] }}</p>
+                            <livewire:pdf-preview :article-id="$articleId" :file-key="$pf['key']" mode="admin" size="lg" :frame-title="'Isi PDF: ' . $pf['label']" :key="'pdf-' . $pf['key'] . '-' . $pf['current']['version']" />
+                        </div>
+                    @endforeach
+                </div>
+            @endif
         </section>
 
         {{-- Form harga --}}
@@ -455,20 +482,24 @@ new #[Layout('layouts::admin')] #[Title('Harga file')] class extends Component
 
                             @foreach($this->fileFields as $f)
                                 @php($ek = 'uploads.' . $f['key'])
-                                <div wire:key="ff-{{ $f['key'] }}" class="space-y-2 rounded-lg border border-slate-200 p-3">
+                                <div wire:key="ff-{{ $f['key'] }}" class="min-w-0 space-y-2 rounded-lg border border-slate-200 p-3">
                                     <p class="text-sm font-semibold text-[#10243a]">{{ $f['label'] }}@if($f['required'])<span class="text-red-500" aria-hidden="true"> *</span>@endif</p>
 
-                                    <p class="text-xs text-slate-500">
-                                        @if($f['current'])
-                                            Saat ini: file {{ strtoupper($f['current']['ext']) }}
-                                            &middot; {{ $f['current']['premium'] ? 'terkunci' : 'terbuka untuk umum' }}
-                                            @if($f['current']['premium'])
-                                                &middot; {{ $f['current']['has_preview'] ? 'ada pratinjau' : 'tanpa pratinjau' }}
+                                    @if($f['current'] && $f['current']['missing'])
+                                        <p role="alert" class="rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700">File tidak ditemukan di penyimpanan. Silakan unggah ulang file ini.</p>
+                                    @else
+                                        <p class="text-xs text-slate-500">
+                                            @if($f['current'])
+                                                Saat ini: file {{ strtoupper($f['current']['ext']) }}
+                                                &middot; {{ $f['current']['premium'] ? 'terkunci' : 'terbuka untuk umum' }}
+                                                @if($f['current']['premium'])
+                                                    &middot; {{ $f['current']['has_preview'] ? 'ada pratinjau' : 'tanpa pratinjau' }}
+                                                @endif
+                                            @else
+                                                Belum ada file.
                                             @endif
-                                        @else
-                                            Belum ada file.
-                                        @endif
-                                    </p>
+                                        </p>
+                                    @endif
 
                                     <input type="file" wire:model="uploads.{{ $f['key'] }}" accept=".pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.zip" aria-label="Pilih file untuk {{ $f['label'] }}"
                                            class="block w-full text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-slate-100 file:px-3 file:py-2 file:font-semibold hover:file:bg-slate-200">
@@ -481,7 +512,7 @@ new #[Layout('layouts::admin')] #[Title('Harga file')] class extends Component
 
                                     <button type="button" wire:click="replaceFile('{{ $f['key'] }}')" wire:loading.attr="disabled" wire:target="replaceFile,uploads.{{ $f['key'] }}"
                                             class="rounded-lg bg-[#0a3768] px-4 py-2 text-xs font-semibold text-white hover:bg-[#06254a] disabled:opacity-50">
-                                        <span wire:loading.remove wire:target="replaceFile">{{ $f['current'] ? 'Ganti file' : 'Unggah file' }}</span>
+                                        <span wire:loading.remove wire:target="replaceFile">{{ $f['current'] ? ($f['current']['missing'] ? 'Unggah ulang file' : 'Ganti file') : 'Unggah file' }}</span>
                                         <span wire:loading wire:target="replaceFile">Memproses file...</span>
                                     </button>
                                 </div>

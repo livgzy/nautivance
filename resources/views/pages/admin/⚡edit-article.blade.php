@@ -136,6 +136,14 @@ new #[Layout('layouts::admin')] #[Title('Edit Artikel')] class extends Component
         return $files;
     }
 
+    // Key field file yang tercatat di database tetapi filenya tidak ada di penyimpanan
+    // (mis. folder storage terhapus saat deploy). Untuk menampilkan catatan "unggah ulang".
+    #[Computed]
+    public function missingFiles(): array
+    {
+        return array_keys(array_filter($this->existingFiles, fn ($path) => ! PremiumFiles::exists($path)));
+    }
+
     // ---------- Interaksi form ----------
 
     // Slug TIDAK ikut berubah saat judul diubah (supaya URL lama tidak putus). Tombol ini membuatnya ulang.
@@ -155,7 +163,7 @@ new #[Layout('layouts::admin')] #[Title('Edit Artikel')] class extends Component
     public function updatedCategoryId(): void
     {
         $this->resetValidation();
-        unset($this->categoryChanged, $this->customDefs, $this->storedValues, $this->existingFiles);
+        unset($this->categoryChanged, $this->customDefs, $this->storedValues, $this->existingFiles, $this->missingFiles);
 
         // Isian kategori lama dibuang; kalau kembali ke kategori semula, isian tersimpan dimuat lagi.
         $this->loadValues();
@@ -613,7 +621,7 @@ new #[Layout('layouts::admin')] #[Title('Edit Artikel')] class extends Component
                                     $isFile = $def['type'] === 'file';
                                     $model = ($isFile ? 'uploads.' : 'customValues.') . $def['key'];
                                 @endphp
-                                <div wire:key="cv-{{ $def['id'] }}" class="{{ in_array($def['type'], ['textarea', 'file'], true) ? 'sm:col-span-2' : '' }}">
+                                <div wire:key="cv-{{ $def['id'] }}" class="min-w-0 {{ in_array($def['type'], ['textarea', 'file'], true) ? 'sm:col-span-2' : '' }}">
                                     <label for="cv-{{ $def['id'] }}" class="{{ $label }}">
                                         {{ $def['label'] }}@if($def['required'])<span class="text-red-500" aria-hidden="true"> *</span>@endif
                                     </label>
@@ -636,7 +644,9 @@ new #[Layout('layouts::admin')] #[Title('Edit Artikel')] class extends Component
                                             @break
 
                                         @case('select')
-                                            @php($current = (string) ($customValues[$def['key']] ?? ''))
+                                            @php
+                                                $current = (string) ($customValues[$def['key']] ?? '');
+                                            @endphp
                                             <select id="cv-{{ $def['id'] }}" wire:model="{{ $model }}" class="{{ $input }}">
                                                 <option value="">— Pilih —</option>
                                                 @foreach($def['options'] ?? [] as $option)
@@ -651,10 +661,32 @@ new #[Layout('layouts::admin')] #[Title('Edit Artikel')] class extends Component
 
                                         @case('file')
                                             @if(! empty($this->existingFiles[$def['key']]) && empty($clearFiles[$def['key']]))
-                                                <p class="mb-2 rounded-lg bg-white px-3 py-2 text-sm text-slate-600">
-                                                    File saat ini: <span class="font-mono">{{ basename($this->existingFiles[$def['key']]) }}</span>
-                                                    <span class="block text-xs text-slate-400">Pilih file baru hanya kalau ingin menggantinya.</span>
-                                                </p>
+                                                @php
+                                                    $currentPath = $this->existingFiles[$def['key']];
+                                                    $isPdf = strtolower(pathinfo($currentPath, PATHINFO_EXTENSION)) === 'pdf';
+                                                    $fileMissing = in_array($def['key'], $this->missingFiles, true);
+                                                @endphp
+
+                                                @if($fileMissing)
+                                                    {{-- Tercatat di database, tetapi filenya tidak ada di penyimpanan. --}}
+                                                    <p role="alert" class="mb-2 rounded-lg border border-red-200 bg-red-50 px-3 py-2 text-sm font-semibold text-red-700">
+                                                        File tidak ditemukan di penyimpanan. Silakan unggah ulang file ini.
+                                                        <span class="mt-1 block break-all font-mono text-xs font-normal text-red-600">{{ basename($currentPath) }}</span>
+                                                    </p>
+                                                @else
+                                                    <p class="mb-2 rounded-lg bg-white px-3 py-2 text-sm text-slate-600">
+                                                        File saat ini: <span class="break-all font-mono">{{ basename($currentPath) }}</span>
+                                                        <span class="block text-xs text-slate-400">Pilih file baru hanya kalau ingin menggantinya.</span>
+                                                        @unless($isPdf)
+                                                            {{-- Isi file hanya bisa dilihat untuk PDF; Word, Excel, PowerPoint, dan ZIP tidak ditampilkan browser. --}}
+                                                            <span class="mt-1 block text-xs text-slate-400">Isi file ini tidak bisa dilihat di browser (hanya PDF).</span>
+                                                        @endunless
+                                                    </p>
+
+                                                    @if($isPdf && Route::has('admin.articles.file'))
+                                                        <livewire:pdf-preview :article-id="$article->id" :file-key="$def['key']" mode="admin" :frame-title="'Isi PDF: ' . $def['label']" :key="'pdf-' . $def['key'] . '-' . md5((string) $currentPath)" />
+                                                    @endif
+                                                @endif
                                                 @unless($def['required'])
                                                     <label class="mb-2 flex items-center gap-2 text-sm text-slate-600">
                                                         <input type="checkbox" wire:model.live="clearFiles.{{ $def['key'] }}" class="size-4 rounded border-slate-300 text-[#0a3768] focus:ring-[#d7a72b]">

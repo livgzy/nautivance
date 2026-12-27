@@ -67,6 +67,17 @@ class PremiumFiles
     /**
      * Daftar field file milik artikel (hanya baca): key, label, premium?, ekstensi, ada pratinjau?
      */
+    // True kalau file yang tercatat di database (path premium atau resources/) benar-benar ada di penyimpanannya.
+    // Path dengan pola tak dikenal (mis. "../x") dianggap tidak ada.
+    public static function exists(string $path): bool
+    {
+        if (self::isPremiumPath($path)) {
+            return Storage::disk('local')->exists($path);
+        }
+
+        return self::isPublicPath($path) && Storage::disk('public')->exists($path);
+    }
+
     public static function files(int $articleId): array
     {
         $ctx = self::load($articleId);
@@ -87,12 +98,19 @@ class PremiumFiles
 
             $premium = self::isPremiumPath($v);
 
+            // missing = tercatat di database tetapi filenya tidak ada di penyimpanan (mis. folder storage terhapus
+            // saat deploy, atau file dihapus manual). Path dengan pola tak dikenal juga dianggap tidak ditemukan.
+            $exists = self::exists($v);
+
             $out[] = [
                 'key' => $key,
                 'label' => $ctx['labels'][$key] ?? $key,
                 'premium' => $premium,
                 'ext' => strtolower(pathinfo($v, PATHINFO_EXTENSION)),
                 'has_preview' => $premium && $local->exists(self::previewPath($v)),
+                'missing' => ! $exists,
+                // Berubah kalau file diganti; dipakai sebagai :key komponen pratinjau supaya iframe dimuat ulang.
+                'version' => substr(md5($v), 0, 12),
             ];
         }
 
@@ -111,6 +129,33 @@ class PremiumFiles
         $v = $ctx['values'][$key] ?? null;
 
         return is_string($v) && self::isPremiumPath($v) && Storage::disk('local')->exists($v) ? $v : null;
+    }
+
+    // Untuk admin: lokasi file field $key, baik di disk privat (berbayar) maupun publik (gratis).
+    // Mengembalikan ['disk' => 'local'|'public', 'path' => ...] atau null kalau field bukan file / file tidak ada.
+    public static function locate(int $articleId, string $key): ?array
+    {
+        $ctx = self::load($articleId);
+
+        if (! $ctx || ! in_array($key, $ctx['keys'], true)) {
+            return null;
+        }
+
+        $v = $ctx['values'][$key] ?? null;
+
+        if (! is_string($v) || $v === '') {
+            return null;
+        }
+
+        if (self::isPremiumPath($v)) {
+            return Storage::disk('local')->exists($v) ? ['disk' => 'local', 'path' => $v] : null;
+        }
+
+        if (self::isPublicPath($v)) {
+            return Storage::disk('public')->exists($v) ? ['disk' => 'public', 'path' => $v] : null;
+        }
+
+        return null;
     }
 
     // Path pratinjau milik field $key kalau ada; selain itu null.
@@ -224,6 +269,17 @@ class PremiumFiles
         return $report;
     }
 
+    /**
+     * Ganti (atau isi) file sebuah field file langsung dari halaman harga.
+     *
+     * File baru ditulis langsung ke tempat yang benar: artikel berbayar ke penyimpanan privat
+     * (tidak pernah sempat jadi link publik), artikel gratis ke disk publik. File lama baru dihapus
+     * setelah database berhasil diubah. Untuk artikel berbayar, pratinjau dibuat ulang dari file baru.
+     * $file harus sudah lolos validasi (jenis dan ukuran) di pemanggil.
+     *
+     * @param  \Illuminate\Http\UploadedFile  $file
+     * @return array{key:string,label:string,locked:bool,preview:string,pages:int,total:int,note:string}
+     */
     public static function replace(int $articleId, string $key, $file): array
     {
         $ctx = self::load($articleId);

@@ -30,6 +30,8 @@ class PremiumFileController extends Controller
             'Content-Disposition' => 'inline; filename="pratinjau.pdf"',
             'Cache-Control' => 'private, max-age=300',
             'X-Content-Type-Options' => 'nosniff',
+            'X-Frame-Options' => 'SAMEORIGIN',
+            'Content-Security-Policy' => "frame-ancestors 'self'",
         ]);
     }
 
