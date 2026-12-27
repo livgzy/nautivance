@@ -460,10 +460,10 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Nautivance')] class
             <a href="{{ route('admin.articles.add') }}" wire:navigate class="rounded-lg bg-[#0a3768] px-4 text-center py-2.5 text-sm font-semibold text-white transition hover:bg-[#06254a]">+ Artikel</a>
             <a href="{{ route('admin.categories.index') }}" wire:navigate class="rounded-lg border border-slate-300 px-4 text-center py-2.5 text-sm font-semibold text-[#10243a] transition hover:bg-slate-50">+ Kategori</a>
             @if($shop && Route::has('admin.monetization.products'))
-                <a href="{{ route('admin.monetization.products') }}" wire:navigate class="rounded-lg border border-slate-300 px-4 text-center py-2.5 text-sm font-semibold text-[#10243a] transition hover:bg-slate-50">Harga file</a>
+                <a href="{{ route('admin.products.index') }}" wire:navigate class="rounded-lg border border-slate-300 px-4 text-center py-2.5 text-sm font-semibold text-[#10243a] transition hover:bg-slate-50">Harga file</a>
             @endif
             @if($shop && Route::has('admin.monetization.orders'))
-                <a href="{{ route('admin.monetization.orders') }}" wire:navigate class="rounded-lg border border-slate-300 px-4 text-center py-2.5 text-sm font-semibold text-[#10243a] transition hover:bg-slate-50">Pesanan</a>
+                <a href="{{ route('admin.orders.index') }}" wire:navigate class="rounded-lg border border-slate-300 px-4 text-center py-2.5 text-sm font-semibold text-[#10243a] transition hover:bg-slate-50">Pesanan</a>
             @endif
         </div>
     </div>
@@ -693,7 +693,7 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Nautivance')] class
             <div class="mb-4 flex items-center justify-between gap-3">
                 <h2 class="font-serif text-lg font-bold text-[#10243a]">Pesanan terbaru</h2>
                 @if(Route::has('admin.monetization.orders'))
-                    <a href="{{ route('admin.monetization.orders') }}" wire:navigate class="shrink-0 text-sm font-semibold text-[#1474bd] hover:underline">Lihat semua</a>
+                    <a href="{{ route('admin.orders.index') }}" wire:navigate class="shrink-0 text-sm font-semibold text-[#1474bd] hover:underline">Lihat semua</a>
                 @endif
             </div>
 
@@ -736,7 +736,7 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Nautivance')] class
             <div class="mb-4 flex items-center justify-between gap-3">
                 <h2 class="font-serif text-lg font-bold text-[#10243a]">Unggulan di home</h2>
                 @if(Route::has('admin.home.featured'))
-                    <a href="{{ route('admin.home.featured') }}" wire:navigate class="shrink-0 text-sm font-semibold text-[#1474bd] hover:underline">Atur</a>
+                    <a href="{{ route('admin.featured.index') }}" wire:navigate class="shrink-0 text-sm font-semibold text-[#1474bd] hover:underline">Atur</a>
                 @endif
             </div>
 

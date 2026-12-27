@@ -53,24 +53,6 @@ new #[Title('Tentang Kami - Nautivance')] class extends Component
         </div>
     </section>
 
-    {{-- ===== ANGKA ===== --}}
-    <section class="border-b border-slate-200 bg-white">
-        <dl class="max-w-6xl mx-auto grid grid-cols-2 gap-6 px-4 sm:px-6 lg:px-8 py-8 text-center md:grid-cols-3">
-            <div>
-                <dt class="text-xs font-extrabold uppercase tracking-wide text-slate-500">Artikel terbit</dt>
-                <dd class="mt-1 font-serif text-3xl font-bold text-[#0a3768]">{{ number_format($this->stats['articles']) }}</dd>
-            </div>
-            <div>
-                <dt class="text-xs font-extrabold uppercase tracking-wide text-slate-500">Kategori</dt>
-                <dd class="mt-1 font-serif text-3xl font-bold text-[#0a3768]">{{ number_format($this->stats['categories']) }}</dd>
-            </div>
-            <div class="col-span-2 md:col-span-1">
-                <dt class="text-xs font-extrabold uppercase tracking-wide text-slate-500">Biaya mengakses</dt>
-                <dd class="mt-1 font-serif text-3xl font-bold text-[#0a3768]">Gratis</dd>
-            </div>
-        </dl>
-    </section>
-
     {{-- ===== MISI & VISI ===== --}}
     <section id="misi" class="py-16 md:py-20 scroll-mt-20">
         <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -94,68 +76,6 @@ new #[Title('Tentang Kami - Nautivance')] class extends Component
                         panduan karier, pendidikan, dan peluang kerja.
                     </p>
                 </article>
-            </div>
-        </div>
-    </section>
-
-    {{-- ===== NILAI ===== --}}
-    <section class="bg-slate-50 py-16 md:py-20">
-        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="max-w-2xl mb-10">
-                <div class="uppercase tracking-[0.18em] text-xs font-extrabold text-amber-500">Prinsip Kami</div>
-                <h2 class="font-serif text-3xl md:text-4xl font-bold text-[#10243a] mt-2">Cara kami bekerja</h2>
-            </div>
-
-            <div class="grid gap-5 sm:grid-cols-2 lg:grid-cols-4">
-                @foreach([
-                    ['Akurat', 'Informasi ditulis dengan rujukan yang jelas dan diperbarui bila aturan berubah.'],
-                    ['Mudah dipahami', 'Bahasa lugas, tanpa istilah yang membingungkan bagi pemula.'],
-                    ['Terstruktur', 'Setiap topik punya kategori dan detail yang konsisten sehingga cepat dicari.'],
-                    ['Terbuka', 'Dapat diakses siapa saja tanpa biaya dan tanpa perlu mendaftar.'],
-                ] as [$title, $text])
-                    <div class="rounded-2xl border border-slate-200 bg-white p-6">
-                        <div class="mb-4 h-1 w-10 rounded bg-[#d7a72b]"></div>
-                        <h3 class="font-bold text-[#10243a]">{{ $title }}</h3>
-                        <p class="mt-2 text-sm text-slate-500">{{ $text }}</p>
-                    </div>
-                @endforeach
-            </div>
-        </div>
-    </section>
-
-    {{-- ===== YANG KAMI SAJIKAN (dari DB) ===== --}}
-    @if($this->categories !== [])
-        <section class="py-16 md:py-20">
-            <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-                <div class="max-w-2xl mb-10">
-                    <div class="uppercase tracking-[0.18em] text-xs font-extrabold text-amber-500">Yang Kami Sajikan</div>
-                    <h2 class="font-serif text-3xl md:text-4xl font-bold text-[#10243a] mt-2">Semua yang kamu butuhkan untuk melangkah</h2>
-                </div>
-
-                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
-                    @foreach($this->categories as $category)
-                        <a href="{{ route('category.show', $category['slug']) }}" wire:navigate wire:key="about-cat-{{ $category['id'] }}"
-                            class="block rounded-2xl border border-slate-200 bg-white p-6 transition hover:-translate-y-1 hover:shadow-lg">
-                            <h3 class="font-serif text-lg font-bold text-[#10243a]">{{ $category['name'] }}</h3>
-                            <p class="mt-2 text-sm text-slate-500">{{ $category['description'] }}</p>
-                            <span class="mt-4 inline-block text-sm font-semibold text-[#1474bd]">Lihat artikel &rarr;</span>
-                        </a>
-                    @endforeach
-                </div>
-            </div>
-        </section>
-    @endif
-
-    {{-- ===== DISCLAIMER ===== --}}
-    <section class="pb-16 md:pb-20">
-        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-            <div class="rounded-2xl border border-[#d7a72b]/40 bg-[#d7a72b]/10 p-6 md:p-8">
-                <h2 class="font-serif text-xl font-bold text-[#10243a]">Catatan penting</h2>
-                <p class="mt-2 text-slate-600">
-                    Nautivance adalah media informasi dan bukan lembaga pemerintah, lembaga pendidikan, atau agen
-                    penyalur tenaga kerja. Untuk keputusan resmi seperti sertifikasi, dokumen pelaut, dan kontrak kerja,
-                    selalu rujuk instansi atau perusahaan terkait.
-                </p>
             </div>
         </div>
     </section>

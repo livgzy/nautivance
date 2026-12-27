@@ -9,9 +9,10 @@ use Illuminate\Support\Facades\Route;
 
 Route::livewire('/', 'pages::user.home')->name('home');
 Route::livewire('/category/{category:slug}', 'pages::user.articles')->name('category.show');
+Route::livewire('/categories', 'pages::user.categories')->name('categories.index');
 Route::livewire('/search', 'pages::user.search')->name('search');
 Route::livewire('/article/{article:slug}', 'pages::user.article')->name('article.show');
-Route::livewire('/about-us', 'pages::user.about-me')->name('about-me');
+Route::livewire('/about-us', 'pages::user.about-me')->name('about-us');
 Route::get('/pratinjau/{article:slug}/{key}', [\App\Http\Controllers\PremiumFileController::class, 'preview'])->name('premium.preview');
 Route::post('/midtrans/notification', MidtransNotificationController::class)->name('midtrans.notification');
 Route::livewire('/pesanan/{order:access_token}', 'pages::user.order')->name('order.show');
