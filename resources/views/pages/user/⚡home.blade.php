@@ -95,13 +95,20 @@ new #[Title('Nautivance — Advance Your Maritime Career')] class extends Compon
     $articleUrl = fn ($article) => Route::has('article.show') ? route('article.show', $article->slug) : '#';
     $hero = $this->featured->first();
     $rest = $this->featured->slice(1);
+    $heroItems = $this->featured->map(fn ($article) => [
+        'id' => $article->id,
+        'title' => $article->title,
+        'category' => $article->category?->name ?? 'Maritime',
+        'url' => $articleUrl($article),
+        'thumbnail' => $thumb($article->thumbnail),
+    ])->values()->all();
 @endphp
 
-<div class="bg-mist leading-[1.6] text-ink">
+<div class="home-page bg-mist leading-[1.6] text-ink">
     <main>
         {{-- ===== HERO ===== --}}
-        <section class="flex min-h-[520px] items-center bg-cover bg-center text-white bg-[linear-gradient(115deg,rgba(4,27,54,.95),rgba(7,57,101,.86)),url('/images/nautivance-logo.png')] md:min-h-[560px] lg:min-h-[600px]">
-            <div class="mx-auto w-[min(1120px,92%)] py-14 md:py-[75px]">
+        <section class="home-hero relative flex min-h-[520px] items-center overflow-hidden bg-cover bg-center text-white bg-[linear-gradient(115deg,rgba(4,27,54,.95),rgba(7,57,101,.86))] md:min-h-[560px] lg:min-h-[600px]">
+            <div class="mx-auto grid w-[min(1120px,92%)] gap-10 py-14 md:py-[75px] lg:grid-cols-[minmax(0,1fr)_minmax(280px,360px)] lg:items-center">
                 <div class="max-w-[680px]">
                     <div class="text-[11px] font-extrabold uppercase tracking-[.14em] text-[#f1c84a] sm:text-xs sm:tracking-[.18em]">
                         Maritime Career • Education • Opportunities
@@ -121,30 +128,83 @@ new #[Title('Nautivance — Advance Your Maritime Career')] class extends Compon
                         </a>
                     </div>
                 </div>
+
+                @if($hero)
+                    <a
+                        href="{{ $articleUrl($hero) }}"
+                        wire:navigate
+                        x-data="{ activeHero: 0, heroes: @js($heroItems) }"
+                        x-init="if (heroes.length > 1) setInterval(() => activeHero = (activeHero + 1) % heroes.length, 5000)"
+                        class="home-hero-story group relative block overflow-hidden rounded-[22px] border border-white/20 bg-white/10 p-3 shadow-[0_24px_70px_rgba(0,0,0,.24)] backdrop-blur-sm transition duration-300 hover:-translate-y-2 hover:border-gold/60"
+                        :href="heroes[activeHero].url"
+                    >
+                        <div class="relative aspect-[4/3] overflow-hidden rounded-[15px]">
+                            <template x-if="heroes[activeHero].thumbnail">
+                                <img :src="heroes[activeHero].thumbnail" alt="" loading="lazy" referrerpolicy="no-referrer" class="h-full w-full object-cover opacity-90 transition duration-500 group-hover:scale-105">
+                            </template>
+                            <template x-if="!heroes[activeHero].thumbnail">
+                                <div class="flex h-full w-full items-end bg-[linear-gradient(135deg,#0a3768,#1474bd)] p-4 font-serif text-lg font-bold text-white" x-text="heroes[activeHero].title"></div>
+                            </template>
+                            <div class="pointer-events-none absolute inset-0 bg-gradient-to-t from-[#06254a]/35 to-transparent"></div>
+                        </div>
+                        <div class="px-2 pb-2 pt-4">
+                            <p class="text-[10px] font-extrabold uppercase tracking-[.2em] text-[#f1c84a]">Editor's pick</p>
+                            <h2 class="mt-2 line-clamp-3 font-serif text-xl font-bold leading-tight text-white"><span x-text="heroes[activeHero].title">{{ $hero->title }}</span></h2>
+                            <span class="mt-4 inline-flex items-center gap-2 text-sm font-bold text-white/75 transition group-hover:text-white">Read the story <span aria-hidden="true">↗</span></span>
+                        </div>
+                    </a>
+                @else
+                    <div class="home-hero-compass relative hidden aspect-square items-center justify-center rounded-full border border-white/20 bg-white/5 lg:flex">
+                        <div class="absolute inset-7 rounded-full border border-gold/40"></div>
+                        <div class="absolute inset-14 rounded-full border border-white/15"></div>
+                        <span class="font-serif text-7xl font-bold text-gold/80">N</span>
+                    </div>
+                @endif
             </div>
         </section>
 
+        <div class="home-stats-strip relative z-10 mx-auto -mt-8 grid w-[min(1120px,92%)] grid-cols-3 overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-[0_18px_45px_rgba(6,37,74,.1)]">
+            <div class="border-r border-slate-100 px-3 py-4 text-center sm:px-6 sm:py-5">
+                <strong class="block font-serif text-xl text-navy sm:text-2xl">{{ $this->categories->count() }}</strong>
+                <span class="text-[9px] font-extrabold uppercase tracking-[.12em] text-muted sm:text-[11px] sm:tracking-[.16em]">Topik terkurasi</span>
+            </div>
+            <div class="border-r border-slate-100 px-3 py-4 text-center sm:px-6 sm:py-5">
+                <strong class="block font-serif text-xl text-navy sm:text-2xl">{{ $this->featured->count() }}</strong>
+                <span class="text-[9px] font-extrabold uppercase tracking-[.12em] text-muted sm:text-[11px] sm:tracking-[.16em]">Pilihan editor</span>
+            </div>
+            <div class="px-3 py-4 text-center sm:px-6 sm:py-5">
+                <strong class="block font-serif text-xl text-navy sm:text-2xl">{{ $this->latest->count() }}</strong>
+                <span class="text-[9px] font-extrabold uppercase tracking-[.12em] text-muted sm:text-[11px] sm:tracking-[.16em]">Artikel terbaru</span>
+            </div>
+        </div>
+
         {{-- ===== KATEGORI (dari database) ===== --}}
         @if($this->categories->isNotEmpty())
-            <section id="categories" class="scroll-mt-24 py-14 sm:py-[72px]">
+            <section id="categories" class="home-topics-section scroll-mt-24 py-14 sm:py-[72px]">
                 <div class="mx-auto w-[min(1120px,92%)]">
-                    <div class="mb-6 max-w-[680px] sm:mb-[30px]">
+                    <div class="home-topics-heading mb-6 max-w-[680px] sm:mb-[30px]">
                         <div class="text-[11px] font-extrabold uppercase tracking-[.14em] text-[#f1c84a] sm:text-xs sm:tracking-[.18em]">Start your journey</div>
                         <h2 class="my-2 font-serif text-[28px] font-bold leading-[1.15] sm:text-[32px] lg:text-[38px]">Everything you need to move forward.</h2>
                         <p class="text-muted">From your first step as a cadet to your next professional opportunity, Nautivance brings practical maritime information into one place.</p>
                     </div>
 
-                    <div class="grid gap-4 sm:grid-cols-2 sm:gap-[18px] lg:grid-cols-3">
+                    <div class="home-topic-grid grid gap-4 sm:grid-cols-2 sm:gap-[18px] lg:grid-cols-3">
                         @foreach($this->categories as $category)
                             <a href="{{ route('category.show', $category->slug) }}" wire:navigate wire:key="cat-{{ $category->id }}"
-                                class="block scroll-mt-24 transition duration-300 ease-out hover:-translate-y-2">
-                                <div class="h-full rounded-[14px] border border-slate-200 bg-white p-5 shadow-[0_8px_25px_rgba(11,35,60,.05)] transition-shadow duration-300 hover:shadow-[0_16px_35px_rgba(11,35,60,.12)] sm:p-[26px]">
-                                    <div class="grid size-12 place-items-center rounded-xl bg-gradient-to-br from-navy to-ocean font-serif text-xl font-bold text-white">
-                                        {{ Str::upper(Str::substr($category->name, 0, 1)) }}
+                                class="home-topic-link group block scroll-mt-24 transition duration-300 ease-out hover:-translate-y-2">
+                                <div class="home-category-card home-topic-card h-full rounded-[14px] border border-slate-200 bg-white p-5 shadow-[0_8px_25px_rgba(11,35,60,.05)] transition-shadow duration-300 hover:shadow-[0_16px_35px_rgba(11,35,60,.12)] sm:p-[26px]">
+                                    <div class="flex items-start justify-between gap-4">
+                                        <div class="home-topic-icon grid size-12 place-items-center rounded-xl bg-gradient-to-br from-navy to-ocean font-serif text-xl font-bold text-white">
+                                            {{ Str::upper(Str::substr($category->name, 0, 1)) }}
+                                        </div>
+                                        <span class="home-topic-number font-mono text-xs font-bold tracking-widest text-slate-300">{{ str_pad((string) $loop->iteration, 2, '0', STR_PAD_LEFT) }}</span>
                                     </div>
-                                    <h3 class="mb-[7px] mt-3 text-lg font-bold sm:text-xl">{{ $category->name }}</h3>
-                                    <p class="line-clamp-3 text-sm text-muted">{{ $category->description }}</p>
-                                    <p class="mt-4 text-xs font-extrabold uppercase tracking-wide text-gold">{{ $category->published_count }} artikel</p>
+                                    <h3 class="mb-[7px] mt-5 text-lg font-bold sm:text-xl">{{ $category->name }}</h3>
+                                    <p class="line-clamp-3 text-sm leading-relaxed text-muted">{{ $category->description }}</p>
+                                    <div class="home-topic-footer mt-5 flex items-center justify-between gap-3">
+                                        <p class="text-xs font-extrabold uppercase tracking-wide text-gold">{{ $category->published_count }} artikel</p>
+                                        <span class="home-topic-arrow grid size-8 place-items-center rounded-full border border-slate-200 text-lg text-ocean">↗</span>
+                                    </div>
                                 </div>
                             </a>
                         @endforeach
@@ -161,7 +221,7 @@ new #[Title('Nautivance — Advance Your Maritime Career')] class extends Compon
 
         {{-- ===== ARTIKEL UNGGULAN (dari database) ===== --}}
         @if($hero)
-            <section id="journal" class="scroll-mt-24 bg-navy py-14 text-white sm:py-[72px]">
+            <section id="journal" class="home-journal scroll-mt-24 bg-navy py-14 text-white sm:py-[72px]">
                 <div class="mx-auto w-[min(1120px,92%)]">
                     <div class="mb-6 max-w-[680px] sm:mb-[30px]">
                         <div class="text-[11px] font-extrabold uppercase tracking-[.14em] text-[#f1c84a] sm:text-xs sm:tracking-[.18em]">Editor's picks</div>
@@ -238,7 +298,7 @@ new #[Title('Nautivance — Advance Your Maritime Career')] class extends Compon
             </section>
         @endif
         {{-- ===== NEWSLETTER (tampilan saja, belum menyimpan ke database) ===== --}}
-        <section id="newsletter" class="scroll-mt-24 bg-[#edf3f8] py-14 sm:py-[72px]">
+        <section id="newsletter" class="home-newsletter scroll-mt-24 bg-[#edf3f8] py-14 sm:py-[72px]">
             <div class="mx-auto w-[min(1120px,92%)]">
                 <div class="mb-6 max-w-[680px] sm:mb-[30px]">
                     <div class="text-[11px] font-extrabold uppercase tracking-[.14em] text-[#f1c84a] sm:text-xs sm:tracking-[.18em]">Stay ahead</div>
