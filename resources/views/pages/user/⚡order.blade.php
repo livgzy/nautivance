@@ -102,7 +102,7 @@ new class extends Component
                     <a href="{{ route('order.download', [$order->access_token, $f['key']]) }}"
                        class="flex items-center justify-between gap-3 rounded-lg bg-[#0a3768] px-5 py-3 text-sm font-bold text-white hover:bg-[#06254a]">
                         <span>Unduh {{ $f['label'] }}@if($f['ext'] !== '') ({{ strtoupper($f['ext']) }})@endif</span>
-                        <span aria-hidden="true">&darr;</span>
+                        <span aria-hidden="true"><x-lucide-download class="size-5"/></span>
                     </a>
                 @empty
                     <p class="rounded-lg bg-slate-50 px-4 py-3 text-sm text-slate-500">File untuk pesanan ini sudah tidak tersedia. Hubungi pengelola situs dan sebutkan kode pesanan di atas.</p>
