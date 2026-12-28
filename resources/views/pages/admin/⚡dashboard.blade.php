@@ -717,22 +717,6 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Nautivance')] class
     {{-- ===== PENULIS TERATAS + UNGGULAN DI HOME ===== --}}
     <div class="grid gap-4 sm:gap-6 lg:grid-cols-2">
         <section class="{{ $card }}">
-            <h2 class="mb-4 font-serif text-lg font-bold text-[#10243a]">Penulis teratas</h2>
-
-            @forelse($this->topAuthors as $row)
-                <div wire:key="au-{{ $row->user_id }}" class="flex items-center justify-between gap-3 border-t border-slate-100 py-2.5 text-sm first:border-t-0">
-                    <span class="flex min-w-0 items-center gap-3">
-                        <span class="w-5 shrink-0 text-center font-bold tabular-nums text-slate-400">{{ $loop->iteration }}</span>
-                        <span class="truncate font-semibold text-[#10243a]">{{ $row->author?->name ?? 'Pengguna dihapus' }}</span>
-                    </span>
-                    <span class="shrink-0 text-xs text-slate-500"><strong class="tabular-nums text-[#10243a]">{{ $row->total }}</strong> artikel terbit</span>
-                </div>
-            @empty
-                <p class="py-6 text-center text-sm text-slate-400">Belum ada artikel terbit.</p>
-            @endforelse
-        </section>
-
-        <section class="{{ $card }}">
             <div class="mb-4 flex items-center justify-between gap-3">
                 <h2 class="font-serif text-lg font-bold text-[#10243a]">Unggulan di home</h2>
                 @if(Route::has('admin.home.featured'))
