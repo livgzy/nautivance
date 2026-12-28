@@ -338,7 +338,7 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Nautivance')] class
         };
 
         $link = fn (string $name, array $params = []) => Route::has($name) ? route($name, $params) : null;
-        $products = $link('admin.monetization.products');
+        $products = $link('admin.products.index');
 
         $health = $this->premiumHealth;
 
@@ -459,10 +459,10 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Nautivance')] class
         <div class="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
             <a href="{{ route('admin.articles.add') }}" wire:navigate class="rounded-lg bg-[#0a3768] px-4 text-center py-2.5 text-sm font-semibold text-white transition hover:bg-[#06254a]">+ Artikel</a>
             <a href="{{ route('admin.categories.index') }}" wire:navigate class="rounded-lg border border-slate-300 px-4 text-center py-2.5 text-sm font-semibold text-[#10243a] transition hover:bg-slate-50">+ Kategori</a>
-            @if($shop && Route::has('admin.monetization.products'))
+            @if($shop && Route::has('admin.products.index'))
                 <a href="{{ route('admin.products.index') }}" wire:navigate class="rounded-lg border border-slate-300 px-4 text-center py-2.5 text-sm font-semibold text-[#10243a] transition hover:bg-slate-50">Harga file</a>
             @endif
-            @if($shop && Route::has('admin.monetization.orders'))
+            @if($shop && Route::has('admin.orders.index'))
                 <a href="{{ route('admin.orders.index') }}" wire:navigate class="rounded-lg border border-slate-300 px-4 text-center py-2.5 text-sm font-semibold text-[#10243a] transition hover:bg-slate-50">Pesanan</a>
             @endif
         </div>
@@ -688,38 +688,41 @@ new #[Layout('layouts::admin')] #[Title('Dashboard Admin — Nautivance')] class
             </section>
         </div>
 
-        {{-- ===== PESANAN TERBARU ===== --}}
-        <section class="{{ $card }}">
-            <div class="mb-4 flex items-center justify-between gap-3">
-                <h2 class="font-serif text-lg font-bold text-[#10243a]">Pesanan terbaru</h2>
-                @if(Route::has('admin.monetization.orders'))
-                    <a href="{{ route('admin.orders.index') }}" wire:navigate class="shrink-0 text-sm font-semibold text-[#1474bd] hover:underline">Lihat semua</a>
-                @endif
-            </div>
-
-            @forelse($this->recentOrders as $o)
-                <div wire:key="ord-{{ $o['id'] }}" class="flex items-start justify-between gap-3 border-t border-slate-100 py-3 first:border-t-0">
-                    <div class="min-w-0">
-                        <p class="line-clamp-2 font-semibold text-[#10243a] sm:line-clamp-1">{{ $o['title'] }}</p>
-                        <p class="mt-0.5 break-all text-xs text-slate-500">{{ $o['email'] }} · {{ $o['at']->diffForHumans() }}</p>
-                    </div>
-                    <div class="flex shrink-0 flex-col items-end gap-1">
-                        <span class="text-sm font-bold tabular-nums text-[#10243a]">{{ $rp($o['amount']) }}</span>
-                        <span class="rounded-full px-2.5 py-1 text-[11px] font-extrabold sm:text-xs {{ $orderBadge[$o['status']] ?? $orderBadge['expired'] }}">{{ $orderLabel[$o['status']] ?? $o['status'] }}</span>
-                    </div>
-                </div>
-            @empty
-                <p class="py-8 text-center text-sm text-slate-400">Belum ada pesanan.</p>
-            @endforelse
-        </section>
     @endif
 
-    {{-- ===== PENULIS TERATAS + UNGGULAN DI HOME ===== --}}
-    <div class="grid gap-4 sm:gap-6 lg:grid-cols-2">
-        <section class="{{ $card }}">
+    {{-- ===== PESANAN TERBARU + UNGGULAN DI HOME ===== --}}
+    <div class="grid gap-4 sm:gap-6 lg:grid-cols-3">
+        @if($shop)
+            <section class="{{ $card }} lg:col-span-2">
+                <div class="mb-4 flex items-center justify-between gap-3">
+                    <h2 class="font-serif text-lg font-bold text-[#10243a]">Pesanan terbaru</h2>
+                    @if(Route::has('admin.orders.index'))
+                        <a href="{{ route('admin.orders.index') }}" wire:navigate class="shrink-0 text-sm font-semibold text-[#1474bd] hover:underline">Lihat semua</a>
+                    @endif
+                </div>
+
+                @forelse($this->recentOrders as $o)
+                    <div wire:key="ord-{{ $o['id'] }}" class="flex items-start justify-between gap-3 border-t border-slate-100 py-3 first:border-t-0">
+                        <div class="min-w-0">
+                            <p class="line-clamp-2 font-semibold text-[#10243a] sm:line-clamp-1">{{ $o['title'] }}</p>
+                            <p class="mt-0.5 break-all text-xs text-slate-500">{{ $o['email'] }} · {{ $o['at']->diffForHumans() }}</p>
+                        </div>
+                        <div class="flex shrink-0 flex-col items-end gap-1">
+                            <span class="text-sm font-bold tabular-nums text-[#10243a]">{{ $rp($o['amount']) }}</span>
+                            <span class="rounded-full px-2.5 py-1 text-[11px] font-extrabold sm:text-xs {{ $orderBadge[$o['status']] ?? $orderBadge['expired'] }}">{{ $orderLabel[$o['status']] ?? $o['status'] }}</span>
+                        </div>
+                    </div>
+                @empty
+                    <p class="py-8 text-center text-sm text-slate-400">Belum ada pesanan.</p>
+                @endforelse
+            </section>
+        @endif
+
+        {{-- Tanpa fitur toko, kartu ini memakai seluruh lebar baris. --}}
+        <section class="{{ $card }}{{ $shop ? '' : ' lg:col-span-3' }}">
             <div class="mb-4 flex items-center justify-between gap-3">
                 <h2 class="font-serif text-lg font-bold text-[#10243a]">Unggulan di home</h2>
-                @if(Route::has('admin.home.featured'))
+                @if(Route::has('admin.featured.index'))
                     <a href="{{ route('admin.featured.index') }}" wire:navigate class="shrink-0 text-sm font-semibold text-[#1474bd] hover:underline">Atur</a>
                 @endif
             </div>
