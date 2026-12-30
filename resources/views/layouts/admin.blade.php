@@ -114,14 +114,6 @@
                 </nav>
                 <div class="border-t border-white/10 p-4 text-sm">
                     <a
-                        href="{{ route('admin.profile') }}"
-                        target="_blank"
-                        rel="noopener"
-                        class="flex px-2 py-2 text-slate-300 hover:text-white"
-                    >
-                        <span>Profil </span>
-                    </a>
-                    <a
                         href="{{ route('home') }}"
                         target="_blank"
                         rel="noopener"
@@ -184,6 +176,14 @@
                                 <div class="truncate text-xs text-slate-500">{{ auth()->user()->email ?? '' }}</div>
                             </div>
                             <div class="p-2">
+                                <a
+                                    href="{{ route('admin.profile') }}"
+                                    target="_blank"
+                                    rel="noopener"
+                                    class="flex rounded-lg px-3 py-2.5 text-sm font-medium text-slate-600 hover:bg-slate-100"
+                                >
+                                    <span>Profil</span>
+                                </a>
                                 <a
                                     href="{{ route('home') }}"
                                     target="_blank"
