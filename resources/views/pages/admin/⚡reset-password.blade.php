@@ -44,7 +44,7 @@ new #[Layout('layouts::guest')] #[Title('Atur Ulang Password — Nautivance')] c
     {
         return Route::has('login')
             ? route('login')
-            : (Route::has('admin.login') ? route('admin.login') : url('/admin/login'));
+            : (Route::has('admin.login') ? route('login') : url('/admin/login'));
     }
 
     public function resetPassword(): void

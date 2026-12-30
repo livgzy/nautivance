@@ -28,7 +28,7 @@ new #[Layout('layouts::guest')] #[Title('Lupa Password — Nautivance')] class e
     {
         return Route::has('login')
             ? route('login')
-            : (Route::has('admin.login') ? route('admin.login') : url('/admin/login'));
+            : (Route::has('admin.login') ? route('login') : url('/admin/login'));
     }
 
     public function send(): void
@@ -113,7 +113,7 @@ new #[Layout('layouts::guest')] #[Title('Lupa Password — Nautivance')] class e
                     <div>
                         <label for="email" class="mb-1.5 block text-sm font-semibold text-[#33465c]">Email</label>
                         <input id="email" type="email" wire:model="email" required autofocus
-                               autocomplete="username" inputmode="email" placeholder="admin@nautivance.com"
+                               autocomplete="username" inputmode="email"
                                class="w-full rounded-lg border px-4 py-3.5 text-[15px] outline-none transition
                                       focus:border-ocean focus:ring-4 focus:ring-ocean/15
                                       @error('email') border-red-400 @else border-[#cbd6e2] @enderror">
