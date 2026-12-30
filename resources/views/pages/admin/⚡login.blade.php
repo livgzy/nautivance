@@ -71,6 +71,10 @@ new #[Layout('layouts::guest')] #[Title('Admin Login — Nautivance')] class ext
             <h1 class="font-serif text-3xl leading-tight text-navy">Admin Login</h1>
             <p class="mt-1 text-sm text-muted">Masuk untuk melanjutkan ke dashboard.</p>
 
+            @if (session('status'))
+                <p role="status" class="mt-5 rounded-lg border border-emerald-200 bg-emerald-50 px-4 py-3 text-sm text-emerald-800">{{ session('status') }}</p>
+            @endif
+
             <form wire:submit="login" class="mt-7 space-y-5" novalidate>
 
                 <div>
@@ -114,6 +118,12 @@ new #[Layout('layouts::guest')] #[Title('Admin Login — Nautivance')] class ext
                     @error('password')
                         <p class="mt-1.5 text-sm text-red-600" role="alert">{{ $message }}</p>
                     @enderror
+
+                    @if (Route::has('password.request'))
+                        <div class="mt-2.5 text-right">
+                            <a href="{{ route('password.request') }}" wire:navigate class="text-sm font-semibold text-ocean hover:underline">Lupa password?</a>
+                        </div>
+                    @endif
                 </div>
                 <button type="submit" wire:loading.attr="disabled" wire:target="login"
                         class="w-full rounded-lg bg-gold px-5 py-3.5 font-extrabold text-ink transition

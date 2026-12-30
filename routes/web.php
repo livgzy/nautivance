@@ -18,13 +18,17 @@ Route::post('/midtrans/notification', MidtransNotificationController::class)->na
 Route::livewire('/pesanan/{order:access_token}', 'pages::user.order')->name('order.show');
 Route::get('/pesanan/{order:access_token}/unduh/{key}', [PremiumFileController::class, 'download'])->middleware('throttle:20,1')->name('order.download');
 
+Route::middleware('guest')->group(function () {
+    Route::livewire('/admin/forgot-password', 'pages::admin.forgot-password')->name('password.request');
+    Route::livewire('/admin/reset-password/{token}', 'pages::admin.reset-password')->name('password.reset');
+});
+
 Route::post('/logout', [UserController::class, 'logout'])->name('logout');
 Route::livewire('/admin/login', 'pages::admin.login')->middleware('guest')->name('login');
 
 Route::middleware(['admin', 'auth'])->prefix('admin')->name('admin.')->group(function () {
     Route::livewire('/dashboard', 'pages::admin.dashboard')->name('dashboard');
     Route::livewire('/dashboard/article', 'pages::admin.article')->name('articles.index');
-    // Route::livewire('/artikel/{article:slug}', 'pages::admin.show-article')->name('articles.show');
     Route::livewire('/dashboard/article/add', 'pages::admin.add-article')->name('articles.add');
     Route::livewire('/dashboard/article/{article:slug}/edit', 'pages::admin.edit-article')->name('articles.edit');
     Route::livewire('/dashboard/categories', 'pages::admin.categories')->name('categories.index');
@@ -34,4 +38,5 @@ Route::middleware(['admin', 'auth'])->prefix('admin')->name('admin.')->group(fun
     Route::livewire('/dashboard/monetasasi', 'pages::admin.products')->name('products.index');
     Route::livewire('/dashboard/order', 'pages::admin.orders')->name('orders.index');
     Route::get('/artikel/{article:slug}/berkas/{key}', [ArticleFileController::class, 'show'])->name('articles.file');
+    // Route::livewire('/artikel/{article:slug}', 'pages::admin.show-article')->name('articles.show');
 });
