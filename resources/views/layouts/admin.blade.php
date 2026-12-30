@@ -9,7 +9,7 @@
         <meta name="referrer" content="same-origin">
 
         <title>{{ $title ?? config('app.name') }}</title>
-        <link rel="icon" type="image/png" href="{{ asset('nautivance-favicon.png') }}">
+        <link rel="icon" type="image/png" href="{{ asset('favicon.png') }}">
 
         <style>
             [x-cloak] { display: none !important; }

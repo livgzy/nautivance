@@ -38,5 +38,6 @@ Route::middleware(['admin', 'auth'])->prefix('admin')->name('admin.')->group(fun
     Route::livewire('/dashboard/monetasasi', 'pages::admin.products')->name('products.index');
     Route::livewire('/dashboard/order', 'pages::admin.orders')->name('orders.index');
     Route::get('/artikel/{article:slug}/berkas/{key}', [ArticleFileController::class, 'show'])->name('articles.file');
+    Route::livewire('/admin/dashboard/profile', 'pages::admin.profile')->name('profile');
     // Route::livewire('/artikel/{article:slug}', 'pages::admin.show-article')->name('articles.show');
 });

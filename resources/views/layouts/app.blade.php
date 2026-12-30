@@ -5,7 +5,7 @@
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
         <title>{{ $title ?? config('app.name') }}</title>
-        <link rel="icon" type="image/png" href="{{ asset('nautivance-favicon.png') }}">
+        <link rel="icon" type="image/png" href="{{ asset('favicon.png') }}">
         <style>[x-cloak] { display: none !important; }</style>
         @vite(['resources/css/app.css', 'resources/js/app.js'])
 
